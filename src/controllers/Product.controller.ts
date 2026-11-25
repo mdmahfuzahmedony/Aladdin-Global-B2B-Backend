@@ -1035,9 +1035,21 @@ export async function getHomeProducts(
         });
     }
 
+    const mappedProducts = (products || []).map((p: any) => {
+      const reg = Number(p.pricing?.customerRegularPrice ?? 0);
+      const sale = Number(p.pricing?.customerSalePrice ?? 0);
+      const eff = sale > 0 ? sale : reg;
+      return {
+        ...p,
+        price: eff,
+        regularPrice: reg,
+        salePrice: sale > 0 ? sale : null,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      data: products,
+      data: mappedProducts,
     });
 
   } catch (error: any) {
@@ -1373,9 +1385,15 @@ export async function getProductBySlug(
     }
 
     // FINAL RESPONSE
+    const reg = Number(product.pricing?.customerRegularPrice ?? 0);
+    const sale = Number(product.pricing?.customerSalePrice ?? 0);
+    const eff = sale > 0 ? sale : reg;
 
     const responseData = {
       ...product,
+      price: eff,
+      regularPrice: reg,
+      salePrice: sale > 0 ? sale : null,
       relatedProducts,
 
       vendor: product.vendor
@@ -1447,10 +1465,22 @@ export async function getAllProducts(
       },
     });
 
+    const mappedProducts = (products || []).map((p: any) => {
+      const reg = Number(p.pricing?.customerRegularPrice ?? 0);
+      const sale = Number(p.pricing?.customerSalePrice ?? 0);
+      const eff = sale > 0 ? sale : reg;
+      return {
+        ...p,
+        price: eff,
+        regularPrice: reg,
+        salePrice: sale > 0 ? sale : null,
+      };
+    });
+
     return res.status(200).json({
       success: true,
       total: products.length,
-      data: products,
+      data: mappedProducts,
     });
   } catch (error: any) {
     console.error("GET ALL PRODUCTS ERROR:", error);
@@ -1911,7 +1941,7 @@ export async function updateProduct(req: AuthRequest, res: Response) {
 
       if (pricingTouched) {
         await tx.productPricing.upsert({
-          where: { productId: id },
+          where: { productId: targetId },
           create: {
             productId: targetId,
             customerRegularPrice: 0,
@@ -1924,11 +1954,11 @@ export async function updateProduct(req: AuthRequest, res: Response) {
       // Create, update or remove the product coupon
       if (couponData === null) {
         await tx.productCoupon.deleteMany({
-          where: { productId: id },
+          where: { productId: targetId },
         });
       } else if (couponData !== undefined) {
         await tx.productCoupon.upsert({
-          where: { productId: id },
+          where: { productId: targetId },
           create: {
             productId: targetId,
             ...couponData,
@@ -1940,7 +1970,7 @@ export async function updateProduct(req: AuthRequest, res: Response) {
       // Create, update or remove delivery settings
       if (deliveryAction?.delete) {
         await tx.productDelivery.deleteMany({
-          where: { productId: id },
+          where: { productId: targetId },
         });
       } else if (deliveryAction) {
         const deliveryData = {
@@ -1951,12 +1981,12 @@ export async function updateProduct(req: AuthRequest, res: Response) {
         };
 
         const current = await tx.productDelivery.findUnique({
-          where: { productId: id },
+          where: { productId: targetId },
         });
 
         if (current) {
           await tx.productDelivery.update({
-            where: { productId: id },
+            where: { productId: targetId },
             data: {
               scope: deliveryData.scope,
               weightKg: deliveryData.weightKg,
@@ -2456,10 +2486,22 @@ export async function getProducts(
     // RESPONSE
     // =====================================================
 
+    const mappedProducts = (products || []).map((p: any) => {
+      const reg = Number(p.pricing?.customerRegularPrice ?? 0);
+      const sale = Number(p.pricing?.customerSalePrice ?? 0);
+      const eff = sale > 0 ? sale : reg;
+      return {
+        ...p,
+        price: eff,
+        regularPrice: reg,
+        salePrice: sale > 0 ? sale : null,
+      };
+    });
+
     return res.status(200).json({
       success: true,
       total: products.length,
-      data: products,
+      data: mappedProducts,
     });
   } catch (error: any) {
     console.error("GET PRODUCTS ERROR:", error);

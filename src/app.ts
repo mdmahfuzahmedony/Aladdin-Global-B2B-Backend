@@ -62,8 +62,13 @@ const app = express();
 // =====================================================
 // CORS
 // =====================================================
+
 const allowedOrigins = new Set(
-  [process.env.FRONTEND_URL, "http://localhost:3000"]
+  [
+    process.env.FRONTEND_URL,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+  ]
     .filter((origin): origin is string => Boolean(origin))
     .map((origin) => origin.replace(/\/+$/, "")),
 );
@@ -71,15 +76,23 @@ const allowedOrigins = new Set(
 app.use(
   cors({
     origin: (origin, callback) => {
-      callback(null, !origin || allowedOrigins.has(origin));
+      if (!origin || allowedOrigins.has(origin.replace(/\/+$/, ""))) {
+        return callback(null, true);
+      }
+
+      console.error("CORS BLOCKED:", origin);
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Requested-With",
+    ],
     credentials: true,
-    optionsSuccessStatus: 200,
+    optionsSuccessStatus: 204,
   }),
 );
-
 // =====================================================
 // BODY PARSER
 // =====================================================

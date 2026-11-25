@@ -742,6 +742,9 @@ export async function getMyStoreSettings(
       success: true,
 
       data: {
+        id: vendor.id,
+        vendorId: vendor.id,
+        userId: vendor.userId,
         storeName:
           vendor.storeName,
 
