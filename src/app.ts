@@ -63,25 +63,42 @@ const app = express();
 // CORS
 // =====================================================
 
-const allowedOrigins = new Set(
-  [
-    process.env.FRONTEND_URL,
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-  ]
-    .filter((origin): origin is string => Boolean(origin))
-    .map((origin) => origin.replace(/\/+$/, "")),
-);
+const envOrigins = [process.env.FRONTEND_URL, process.env.FRONTEND_URLS]
+  .filter((origin): origin is string => Boolean(origin))
+  .flatMap((origin) => origin.split(","))
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const allowedOrigins = new Set([
+  ...envOrigins,
+  "https://aladdinglobalb2b.com",
+  "https://www.aladdinglobalb2b.com",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+]);
+
+const isAllowedOrigin = (origin?: string): boolean => {
+  if (!origin) return true;
+  const normalized = origin.trim().replace(/\/+$/, "");
+  if (allowedOrigins.has(normalized)) return true;
+
+  // Allow project Vercel frontend & preview deployments
+  if (/^https:\/\/[a-z0-9-]*(aladd?in|b2b|frontend)[a-z0-9-]*\.vercel\.app$/i.test(normalized)) {
+    return true;
+  }
+
+  return false;
+};
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin.replace(/\/+$/, ""))) {
+      if (isAllowedOrigin(origin)) {
         return callback(null, true);
       }
 
       console.error("CORS BLOCKED:", origin);
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
+      return callback(null, false);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
