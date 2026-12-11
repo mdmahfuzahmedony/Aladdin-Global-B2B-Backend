@@ -21,7 +21,7 @@ export const getSettings = async (
       commission,
       tax,
       security,
-    ] = await prisma.$transaction([
+    ] = await Promise.all([
       prisma.generalSetting.findUnique({
         where: {
           id: "default-settings-id",
@@ -184,7 +184,7 @@ export const getSettings = async (
 
     return res.status(500).json({
       success: false,
-      message: "Settings load করা যায়নি",
+      message: "Settings load করা যায়নি",
       error:
         error instanceof Error
           ? error.message
@@ -438,140 +438,92 @@ export const updateSettings = async (
     };
 
     // ========================================================
-    // SAVE ALL SETTINGS IN ONE TRANSACTION
+    // SAVE ALL SETTINGS IN PARALLEL
     // ========================================================
 
-    const result =
-      await prisma.$transaction(
-        async (tx) => {
-          // =========================
-          // General
-          // =========================
+    const [
+      general,
+      payment,
+      shipping,
+      commission,
+      tax,
+      security,
+    ] = await Promise.all([
+      prisma.generalSetting.upsert({
+        where: {
+          id: "default-settings-id",
+        },
+        update: generalData,
+        create: {
+          id: "default-settings-id",
+          ...generalData,
+        },
+      }),
 
-          const general =
-            await tx.generalSetting.upsert({
-              where: {
-                id: "default-settings-id",
-              },
+      prisma.paymentSetting.upsert({
+        where: {
+          id: "default-payment-settings-id",
+        },
+        update: paymentData,
+        create: {
+          id: "default-payment-settings-id",
+          ...paymentData,
+        },
+      }),
 
-              update: generalData,
+      prisma.shippingSetting.upsert({
+        where: {
+          id: "default-shipping-settings-id",
+        },
+        update: shippingData,
+        create: {
+          id: "default-shipping-settings-id",
+          ...shippingData,
+        },
+      }),
 
-              create: {
-                id: "default-settings-id",
-                ...generalData,
-              },
-            });
+      prisma.commissionSetting.upsert({
+        where: {
+          id: "default-commission-settings-id",
+        },
+        update: commissionData,
+        create: {
+          id: "default-commission-settings-id",
+          ...commissionData,
+        },
+      }),
 
-          // =========================
-          // Payment
-          // =========================
+      prisma.taxSetting.upsert({
+        where: {
+          id: "default-tax-settings-id",
+        },
+        update: taxData,
+        create: {
+          id: "default-tax-settings-id",
+          ...taxData,
+        },
+      }),
 
-          const payment =
-            await tx.paymentSetting.upsert({
-              where: {
-                id:
-                  "default-payment-settings-id",
-              },
+      prisma.securitySetting.upsert({
+        where: {
+          id: "default-security-settings-id",
+        },
+        update: securityData,
+        create: {
+          id: "default-security-settings-id",
+          ...securityData,
+        },
+      }),
+    ]);
 
-              update: paymentData,
-
-              create: {
-                id:
-                  "default-payment-settings-id",
-                ...paymentData,
-              },
-            });
-
-          // =========================
-          // Shipping
-          // =========================
-
-          const shipping =
-            await tx.shippingSetting.upsert({
-              where: {
-                id:
-                  "default-shipping-settings-id",
-              },
-
-              update: shippingData,
-
-              create: {
-                id:
-                  "default-shipping-settings-id",
-                ...shippingData,
-              },
-            });
-
-          // =========================
-          // Commission
-          // =========================
-
-          const commission =
-            await tx.commissionSetting.upsert({
-              where: {
-                id:
-                  "default-commission-settings-id",
-              },
-
-              update: commissionData,
-
-              create: {
-                id:
-                  "default-commission-settings-id",
-                ...commissionData,
-              },
-            });
-
-          // =========================
-          // Tax
-          // =========================
-
-          const tax =
-            await tx.taxSetting.upsert({
-              where: {
-                id:
-                  "default-tax-settings-id",
-              },
-
-              update: taxData,
-
-              create: {
-                id:
-                  "default-tax-settings-id",
-                ...taxData,
-              },
-            });
-
-          // =========================
-          // Security
-          // =========================
-
-          const security =
-            await tx.securitySetting.upsert({
-              where: {
-                id:
-                  "default-security-settings-id",
-              },
-
-              update: securityData,
-
-              create: {
-                id:
-                  "default-security-settings-id",
-                ...securityData,
-              },
-            });
-
-          return {
-            general,
-            payment,
-            shipping,
-            commission,
-            tax,
-            security,
-          };
-        }
-      );
+    const result = {
+      general,
+      payment,
+      shipping,
+      commission,
+      tax,
+      security,
+    };
 
     // ========================================================
     // CREATE ACTIVITY LOG
@@ -706,7 +658,7 @@ export const updateSettings = async (
       success: false,
 
       message:
-        "Settings save করা যায়নি",
+        "Settings save করা যায়নি",
 
       error:
         error instanceof Error
@@ -755,7 +707,7 @@ export const getMaintenanceStatus = async (
       success: false,
 
       message:
-        "Maintenance status load করা যায়নি",
+        "Maintenance status load করা যায়নি",
 
       error:
         error instanceof Error
