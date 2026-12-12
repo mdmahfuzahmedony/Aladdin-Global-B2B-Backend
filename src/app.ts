@@ -1,3 +1,4 @@
+
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -50,10 +51,12 @@ import customerRewardRoutes from "./routes/customer/customer-reward-routes";
 import paymentsRoutes from "./routes/payments/payments.routes";
 import authRoutes from "./routes/auth.routes";
 
-// Google Drive Backup
+// Google OAuth
 import googleDriveBackupRoutes from "./routes/vendor/googleDriveBackup.routes";
 import backupAdminRoutes from "./routes/admin/backupAdmin.routes";
-import { googleOAuthCallback } from "./controllers/vendor/googleDriveBackup.controller";
+import {
+  googleOAuthCallback,
+} from "./controllers/vendor/googleDriveBackup.controller";
 import googleAuthRoutes from "./routes/google-auth.routes";
 
 // B2B Chat & Messaging
@@ -65,7 +68,10 @@ const app = express();
 // CORS
 // =====================================================
 
-const envOrigins = [process.env.FRONTEND_URL, process.env.FRONTEND_URLS]
+const envOrigins = [
+  process.env.FRONTEND_URL,
+  process.env.FRONTEND_URLS,
+]
   .filter((origin): origin is string => Boolean(origin))
   .flatMap((origin) => origin.split(","))
   .map((origin) => origin.trim().replace(/\/+$/, ""))
@@ -81,11 +87,19 @@ const allowedOrigins = new Set([
 
 const isAllowedOrigin = (origin?: string): boolean => {
   if (!origin) return true;
+
   const normalized = origin.trim().replace(/\/+$/, "");
-  if (allowedOrigins.has(normalized)) return true;
+
+  if (allowedOrigins.has(normalized)) {
+    return true;
+  }
 
   // Allow project Vercel frontend & preview deployments
-  if (/^https:\/\/[a-z0-9-]*(aladd?in|b2b|frontend)[a-z0-9-]*\.vercel\.app$/i.test(normalized)) {
+  if (
+    /^https:\/\/[a-z0-9-]*(aladd?in|b2b|frontend)[a-z0-9-]*\.vercel\.app$/i.test(
+      normalized,
+    )
+  ) {
     return true;
   }
 
@@ -112,29 +126,30 @@ app.use(
     optionsSuccessStatus: 204,
   }),
 );
+
 // =====================================================
 // BODY PARSER
 // =====================================================
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // =====================================================
 // ROOT + TEST ROUTES
 // =====================================================
+
 app.get("/", (_req, res) => {
   return res.status(200).send("API is running...");
 });
 
-
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok" });
+  return res.json({ status: "ok" });
 });
-
-
 
 // =====================================================
 // CART + WISHLIST
 // =====================================================
+
 app.use("/api/customer/cart", cartRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
@@ -142,6 +157,7 @@ app.use("/api/wishlist", wishlistRoutes);
 // =====================================================
 // BRAND + FAQ + BANNER + CUSTOMER NOTIFICATIONS
 // =====================================================
+
 app.use("/api/brands", brandRoutes);
 app.use("/api/faqs", faqRoutes);
 app.use("/api/banners", bannerRoutes);
@@ -150,6 +166,7 @@ app.use("/api/customer/notifications", customerNotificationRoutes);
 // =====================================================
 // ADMIN ROUTES
 // =====================================================
+
 app.use("/api/admin/activity", activityRoutes);
 app.use("/api/admin/overview", adminOverviewRoutes);
 app.use("/api/settings", settingsRoutes);
@@ -162,6 +179,7 @@ app.use("/api/admin/finance", adminFinanceRoutes);
 // =====================================================
 // USER + COURIER ROUTES
 // =====================================================
+
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/courier", courierRoutes);
@@ -171,6 +189,7 @@ app.use("/steadfast", courierRoutes);
 // SPECIFIC VENDOR ROUTES
 // Keep these before /api/vendors
 // =====================================================
+
 app.use("/api/vendors/reviews", vendorReviewRoutes);
 app.use("/api/vendors/earnings", vendorEarningsRoutes);
 app.use("/api/vendors/dashboard", vendorDashboardRoutes);
@@ -178,12 +197,14 @@ app.use("/api/vendors/dashboard", vendorDashboardRoutes);
 // =====================================================
 // GENERAL VENDOR ROUTES
 // =====================================================
+
 app.use("/api/vendors", vendorRoutes);
 app.use("/api/vendor/orders", vendorOrderRoutes);
 
 // =====================================================
 // CUSTOMER ROUTES
 // =====================================================
+
 app.use("/api/customers", customerRoutes);
 app.use("/api/customer/orders", customerOrderRoutes);
 app.use("/api/customer/rewards", customerRewardRoutes);
@@ -192,53 +213,75 @@ app.use("/api/customers/rewards", customerRewardRoutes);
 // =====================================================
 // OTP
 // =====================================================
+
 app.use("/api/otp", otpRoutes);
 
 // =====================================================
 // B2B CHAT & MESSAGING
 // =====================================================
+
 app.use("/api/chat", chatRoutes);
 
 // =====================================================
 // PRODUCT ROUTES
 // =====================================================
+
 app.use("/api/products", productRoutes);
 app.use("/api/products", productReviewRoutes);
 
 // =====================================================
 // PAYMENT ROUTES
-// POST /api/payments/delivery/initiate
-// GET  /api/payments/delivery/bkash/callback
 // =====================================================
-app.use("/api/payments", paymentsRoutes);
 
-// Existing customer payment routes
+app.use("/api/payments", paymentsRoutes);
 app.use("/api/customer/payments", customerPaymentRoutes);
 
 // =====================================================
 // ADMIN ORDERS
 // =====================================================
+
 app.use("/api/admin/orders", adminOrderRoutes);
 
 // =====================================================
-// GOOGLE DRIVE OAUTH CALLBACK (public — no auth needed)
+// GOOGLE OAUTH CALLBACK
+//
+// Google Login:
+// /api/google/callback
+//
+// Google Drive Backup:
+// /api/google/callback
+//
+// The google-auth.routes.ts checks the state prefix.
+// If the state belongs to Google Login, it calls
+// googleAuthCallback.
+//
+// Otherwise next() passes the request to
+// googleOAuthCallback for Google Drive Backup.
+//
+// Keep this order.
 // =====================================================
+
 app.use("/api", googleAuthRoutes);
+
+// Google Drive Backup callback fallback
 app.get("/api/google/callback", googleOAuthCallback);
 
 // =====================================================
 // GOOGLE DRIVE BACKUP — VENDOR
 // =====================================================
+
 app.use("/api/vendor", googleDriveBackupRoutes);
 
 // =====================================================
 // BACKUP ADMIN DASHBOARD
 // =====================================================
+
 app.use("/api/admin/backups", backupAdminRoutes);
 
 // =====================================================
 // TEST USERS + DATABASE
 // =====================================================
+
 app.get("/api/test-users", async (_req, res) => {
   try {
     const users = await prisma.user.findMany({
@@ -260,7 +303,9 @@ app.get("/api/test-users", async (_req, res) => {
     console.error("Test Users Error:", error);
 
     const message =
-      error instanceof Error ? error.message : "Failed to fetch users";
+      error instanceof Error
+        ? error.message
+        : "Failed to fetch users";
 
     return res.status(500).json({
       success: false,
@@ -269,9 +314,12 @@ app.get("/api/test-users", async (_req, res) => {
   }
 });
 
+// =====================================================
+// CUSTOM PAGE
+// =====================================================
 
 app.get("/fariya", (_req, res) => {
-  res.send(`
+  return res.send(`
     <div style="
       text-align:center;
       padding:80px 20px;
@@ -294,6 +342,7 @@ app.get("/fariya", (_req, res) => {
 // =====================================================
 // WHOLESALER + AFFILIATE + MANAGER
 // =====================================================
+
 app.use("/api/wholesalers", wholesalerRoutes);
 app.use("/api/affiliates", affiliateRoutes);
 app.use("/api/managers", managerRoutes);
@@ -301,8 +350,13 @@ app.use("/api/managers", managerRoutes);
 // =====================================================
 // CATEGORY REQUEST LOGGER
 // =====================================================
+
 app.use("/api/categories", (req, _res, next) => {
-  console.log("📦 CATEGORY REQUEST:", req.method, req.originalUrl);
+  console.log(
+    "📦 CATEGORY REQUEST:",
+    req.method,
+    req.originalUrl,
+  );
 
   next();
 });
@@ -312,6 +366,7 @@ app.use("/api/categories", categoryRoutes);
 // =====================================================
 // SUPPORT + UPLOAD
 // =====================================================
+
 app.use("/api/support", supportRoutes);
 app.use("/api/uploads", uploadRoutes);
 
@@ -319,8 +374,13 @@ app.use("/api/uploads", uploadRoutes);
 // 404 HANDLER
 // Keep after all routes
 // =====================================================
+
 app.use((req, res) => {
-  console.log("❌ ROUTE NOT FOUND:", req.method, req.originalUrl);
+  console.log(
+    "❌ ROUTE NOT FOUND:",
+    req.method,
+    req.originalUrl,
+  );
 
   return res.status(404).json({
     success: false,
@@ -328,13 +388,11 @@ app.use((req, res) => {
   });
 });
 
-
-
-
 // =====================================================
 // GLOBAL ERROR HANDLER
 // Keep last
 // =====================================================
+
 app.use(
   (
     error: unknown,
@@ -358,6 +416,7 @@ app.use(
       error.status <= 599
         ? error.status
         : 500;
+
     const message =
       status < 500 && error instanceof Error
         ? error.message
@@ -369,4 +428,5 @@ app.use(
     });
   },
 );
+
 export default app;
