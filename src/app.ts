@@ -53,6 +53,7 @@ import paymentsRoutes from "./routes/payments/payments.routes";
 import googleDriveBackupRoutes from "./routes/vendor/googleDriveBackup.routes";
 import backupAdminRoutes from "./routes/admin/backupAdmin.routes";
 import { googleOAuthCallback } from "./controllers/vendor/googleDriveBackup.controller";
+import googleAuthRoutes from "./routes/google-auth.routes";
 
 // B2B Chat & Messaging
 import chatRoutes from "./routes/chat.routes";
@@ -220,6 +221,7 @@ app.use("/api/admin/orders", adminOrderRoutes);
 // =====================================================
 // GOOGLE DRIVE OAUTH CALLBACK (public — no auth needed)
 // =====================================================
+app.use("/api", googleAuthRoutes);
 app.get("/api/google/callback", googleOAuthCallback);
 
 // =====================================================

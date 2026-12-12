@@ -1,6 +1,6 @@
 
 import { Request, Response, NextFunction } from "express";
-import { supabaseAdmin } from "../config/supabase-admin";
+import jwt from "jsonwebtoken";
 import { prisma } from "../config/prisma";
 
 export interface AuthRequest extends Request {
@@ -38,17 +38,31 @@ export async function requireAuth(
       });
     }
 
-    const { data, error } =
-      await supabaseAdmin.auth.getUser(token);
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error("JWT_SECRET is not configured");
+    }
 
-    if (error || !data.user) {
+    let verifiedToken: string | jwt.JwtPayload;
+    try {
+      verifiedToken = jwt.verify(token, jwtSecret, {
+        algorithms: ["HS256"],
+      });
+    } catch {
       return res.status(401).json({
         success: false,
         error: "Session সঠিক নয়, আবার লগইন করুন",
       });
     }
 
-    const authUserId = data.user.id;
+    if (typeof verifiedToken === "string" || typeof verifiedToken.sub !== "string") {
+      return res.status(401).json({
+        success: false,
+        error: "Session সঠিক নয়, আবার লগইন করুন",
+      });
+    }
+
+    const authUserId = verifiedToken.sub;
 
     const profile = await prisma.user.findUnique({
       where: {
