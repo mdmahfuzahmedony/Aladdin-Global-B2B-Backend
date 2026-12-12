@@ -48,6 +48,7 @@ import adminFinanceRoutes from "./routes/admin/admin-finance-route";
 import customerPaymentRoutes from "./routes/customer/customer-payment.routes";
 import customerRewardRoutes from "./routes/customer/customer-reward-routes";
 import paymentsRoutes from "./routes/payments/payments.routes";
+import authRoutes from "./routes/auth.routes";
 
 // Google Drive Backup
 import googleDriveBackupRoutes from "./routes/vendor/googleDriveBackup.routes";
@@ -162,6 +163,7 @@ app.use("/api/admin/finance", adminFinanceRoutes);
 // USER + COURIER ROUTES
 // =====================================================
 app.use("/api/users", userRoutes);
+app.use("/api/auth", authRoutes);
 app.use("/api/courier", courierRoutes);
 app.use("/steadfast", courierRoutes);
 

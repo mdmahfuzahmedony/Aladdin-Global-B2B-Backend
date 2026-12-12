@@ -11,6 +11,7 @@ import { AuthRequest } from "../middleware/auth-middleware";
 import { createNotification, notifyAdmins } from "../services/notification-service";
 import { createActivity } from "../services/activity-service";
 import { cleanupAndCascadeDeleteUsers } from "./user.controller";
+import { hashPassword } from "../services/password.service";
 
 
 // =====================================================
@@ -25,7 +26,8 @@ export async function registerVendor(
 ) {
   const bucketName = "vendor_documents_file";
 
-  let supabaseUserId: string | null = null;
+  let createdUserId: string | null = null;
+  let passwordHash = "";
   let databaseCreated = false;
   const uploadedPaths: string[] = [];
 
@@ -237,35 +239,9 @@ export async function registerVendor(
       });
     }
 
-    // 5. Create Supabase Auth user
-    currentStep = "Supabase Auth user creation";
-
-    const {
-      data: authData,
-      error: authError,
-    } = await supabaseAdmin.auth.admin.createUser({
-      email: normalizedEmail,
-      password: String(password),
-      email_confirm: true,
-      user_metadata: {
-        full_name: String(fullName).trim(),
-        phone: String(phone).trim(),
-        role: "VENDOR",
-      },
-    });
-
-    if (authError || !authData.user) {
-      console.error("[VENDOR REGISTER] Supabase Auth error:", authError);
-
-      return res.status(400).json({
-        success: false,
-        error:
-          authError?.message ??
-          "Unable to create vendor account.",
-      });
-    }
-
-    supabaseUserId = authData.user.id;
+    currentStep = "password hashing";
+    createdUserId = crypto.randomUUID();
+    passwordHash = await hashPassword(String(password));
 
     // 6. Upload documents to private Supabase Storage
     const uploadDocument = async (
@@ -290,7 +266,7 @@ export async function registerVendor(
       }
 
       const filePath =
-        `${supabaseUserId}/${documentType}-${crypto.randomUUID()}.${extension}`;
+        `${createdUserId}/${documentType}-${crypto.randomUUID()}.${extension}`;
 
       const { error: uploadError } = await supabaseAdmin.storage
         .from(bucketName)
@@ -346,10 +322,11 @@ export async function registerVendor(
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          id: supabaseUserId!,
+          id: createdUserId!,
           email: normalizedEmail,
           phone: String(phone).trim(),
           fullName: String(fullName).trim(),
+          password: passwordHash,
           role: "VENDOR",
           status: "ACTIVE",
         },
@@ -527,24 +504,6 @@ export async function registerVendor(
         }
       }
 
-      if (supabaseUserId) {
-        try {
-          const { error: deleteUserError } =
-            await supabaseAdmin.auth.admin.deleteUser(supabaseUserId);
-
-          if (deleteUserError) {
-            console.error(
-              "[VENDOR REGISTER] Auth cleanup error:",
-              deleteUserError
-            );
-          }
-        } catch (cleanupError) {
-          console.error(
-            "[VENDOR REGISTER] Auth cleanup exception:",
-            cleanupError
-          );
-        }
-      }
     }
 
     return res.status(500).json({
@@ -2827,15 +2786,6 @@ export async function deleteVendor(req: AuthRequest, res: Response) {
       }
     );
 
-    // 6. Delete from Supabase Auth as well
-    if (targetUserId && targetUserId !== req.user?.id) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(targetUserId);
-      } catch (authErr) {
-        console.warn("Could not delete vendor user from Supabase Auth:", authErr);
-      }
-    }
-
     await createActivity({
       userId: req.user?.id,
       action: "DELETE",
@@ -2961,14 +2911,6 @@ export async function bulkDeleteVendors(req: AuthRequest, res: Response) {
         timeout: 45000,
       }
     );
-
-    for (const uid of userIds) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(uid);
-      } catch (authErr) {
-        console.warn("Could not delete vendor user from Supabase Auth:", authErr);
-      }
-    }
 
     await createActivity({
       userId: req.user?.id,

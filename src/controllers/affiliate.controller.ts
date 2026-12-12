@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
+import { randomUUID } from "crypto";
 
 import { prisma } from "../config/prisma";
-import { supabaseAdmin } from "../config/supabase-admin";
+import { hashPassword } from "../services/password.service";
 
 // =====================================================
 // GENERATE UNIQUE REFERRAL CODE
@@ -286,50 +287,8 @@ export const registerAffiliate = async (
     // 7. CREATE SUPABASE AUTH USER
     // =====================================================
 
-    const {
-      data: authData,
-      error: authError,
-    } =
-      await supabaseAdmin.auth.admin.createUser({
-        email: normalizedEmail,
-
-        password,
-
-        email_confirm: true,
-
-        user_metadata: {
-          full_name:
-            fullName.trim(),
-
-          phone:
-            normalizedPhone,
-
-          role: "AFFILIATE",
-        },
-      });
-
-    if (authError) {
-      console.error(
-        "❌ Supabase Affiliate Auth Error:",
-        authError,
-      );
-
-      return res.status(400).json({
-        success: false,
-        message: authError.message,
-      });
-    }
-
-    if (!authData.user) {
-      return res.status(500).json({
-        success: false,
-        message:
-          "Failed to create Supabase user",
-      });
-    }
-
-    supabaseUserId =
-      authData.user.id;
+    supabaseUserId = randomUUID();
+    const passwordHash = await hashPassword(password);
 
     // =====================================================
     // 8. GENERATE REFERRAL CODE
@@ -359,6 +318,8 @@ export const registerAffiliate = async (
 
                 fullName:
                   fullName.trim(),
+
+                password: passwordHash,
 
                 role:
                   "AFFILIATE",
@@ -498,28 +459,6 @@ export const registerAffiliate = async (
       "❌ Affiliate Registration Error:",
       error,
     );
-
-    // =====================================================
-    // 12. ROLLBACK SUPABASE USER
-    // =====================================================
-
-    if (supabaseUserId) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(
-          supabaseUserId,
-        );
-
-        console.log(
-          "↩️ Orphan Supabase affiliate user deleted:",
-          supabaseUserId,
-        );
-      } catch (deleteError) {
-        console.error(
-          "❌ Failed to delete orphan Supabase user:",
-          deleteError,
-        );
-      }
-    }
 
     return res.status(500).json({
       success: false,

@@ -1,9 +1,10 @@
 import { Response } from "express";
+import { randomUUID } from "crypto";
 
 import { prisma } from "../config/prisma";
-import { supabaseAdmin } from "../config/supabase-admin";
 import { AuthRequest } from "../middleware/auth-middleware";
 import { createActivity } from "../services/activity-service";
+import { hashPassword } from "../services/password.service";
 
 const ALLOWED_MODULES = [
   "dashboard",
@@ -22,6 +23,7 @@ export const createManager = async (
   res: Response
 ) => {
   let authUserId: string | null = null;
+  let passwordHash = "";
 
   try {
     const {
@@ -204,44 +206,8 @@ export const createManager = async (
     // CREATE SUPABASE AUTH USER
     // ==========================================
 
-    console.log(
-      "Creating Supabase Auth manager..."
-    );
-
-    const {
-      data: authData,
-      error: authError,
-    } =
-      await supabaseAdmin.auth.admin.createUser({
-        email: normalizedEmail,
-        password,
-        email_confirm: true,
-        user_metadata: {
-          full_name: fullName.trim(),
-          role: "MANAGER",
-        },
-      });
-
-    if (authError || !authData?.user) {
-      console.error(
-        "Supabase Manager Creation Error:",
-        authError
-      );
-
-      return res.status(400).json({
-        success: false,
-        error:
-          authError?.message ||
-          "Failed to create manager authentication account.",
-      });
-    }
-
-    authUserId = authData.user.id;
-
-    console.log(
-      "✅ Supabase manager created:",
-      authUserId
-    );
+    authUserId = randomUUID();
+    passwordHash = await hashPassword(password);
 
     // ==========================================
     // CREATE USER + PERMISSIONS
@@ -258,6 +224,7 @@ export const createManager = async (
             id: authUserId!,
             email: normalizedEmail,
             fullName: fullName.trim(),
+            password: passwordHash,
             role: "MANAGER",
             status: "ACTIVE",
           },
@@ -351,28 +318,6 @@ export const createManager = async (
       "❌ Create Manager Error:",
       error
     );
-
-    // ==========================================
-    // ROLLBACK SUPABASE AUTH USER
-    // ==========================================
-
-    if (authUserId) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(
-          authUserId
-        );
-
-        console.log(
-          "🗑️ Supabase Auth user rolled back:",
-          authUserId
-        );
-      } catch (deleteError) {
-        console.error(
-          "Failed to rollback Supabase Auth user:",
-          deleteError
-        );
-      }
-    }
 
     return res.status(500).json({
       success: false,

@@ -4,149 +4,50 @@ import { prisma } from "../config/prisma";
 import { createActivity } from "../services/activity-service";
 import { createNotification, notifyAdmins } from "../services/notification-service";
 import { AuthRequest } from "../middleware/auth-middleware";
-import { supabaseAdmin } from "../config/supabase-admin";
 
 /* =========================================================
    PROFILE SYNC CONTROLLER
 ========================================================= */
 
 export async function syncUserProfile(
-  req: Request,
+  req: AuthRequest,
   res: Response
 ) {
   try {
-    /* =====================================================
-       CHECK AUTHORIZATION HEADER
-    ===================================================== */
-
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader?.startsWith("Bearer ")) {
+    if (!req.user) {
       return res.status(401).json({
-        error: "Unauthorized: No token provided",
+        success: false,
+        error: "Authentication is required.",
       });
     }
-
-    const token = authHeader.split(" ")[1];
-
-    /* =====================================================
-       VERIFY SUPABASE TOKEN
-    ===================================================== */
-
-    const {
-      data: { user },
-      error,
-    } = await supabaseAdmin.auth.getUser(token);
-
-    if (error || !user) {
-      return res.status(401).json({
-        error: "Unauthorized: Invalid Supabase token",
-      });
-    }
-
-    /* =====================================================
-       GET PROFILE DATA
-    ===================================================== */
-
-    const {
-      email,
-      fullName,
-      role,
-    } = req.body;
-
-    /* =====================================================
-       NORMALIZE EMAIL
-    ===================================================== */
-
-    const incomingEmail =
-      typeof (email ?? user.email) === "string"
-        ? (email ?? user.email)?.trim().toLowerCase() || null
-        : null;
-
-    /* =====================================================
-       NORMALIZE FULL NAME
-    ===================================================== */
 
     const incomingFullName =
-      typeof fullName === "string"
-        ? fullName.trim() || null
-        : null;
+      typeof req.body.fullName === "string"
+        ? req.body.fullName.trim() || null
+        : req.user.fullName;
 
-    /* =====================================================
-       CHECK DUPLICATE EMAIL
-    ===================================================== */
-
-    if (incomingEmail) {
-      const existingEmailUser =
-        await prisma.user.findFirst({
-          where: {
-            email: incomingEmail,
-            NOT: {
-              id: user.id,
-            },
-          },
-          select: {
-            id: true,
-          },
-        });
-
-      if (existingEmailUser) {
-        return res.status(409).json({
-          success: false,
-          error:
-            "এই email অন্য একটি account-এর সাথে already ব্যবহার করা হয়েছে।",
-        });
-      }
-    }
-
-    /* =====================================================
-       SAVE / UPDATE USER PROFILE
-    ===================================================== */
-
-    const dbUser = await prisma.user.upsert({
+    const dbUser = await prisma.user.update({
       where: {
-        id: user.id,
+        id: req.user.id,
       },
-
-      /* ===================================================
-         EXISTING USER
-      =================================================== */
-
-      update: {
-        email: incomingEmail,
+      data: {
         fullName: incomingFullName,
       },
-
-      /* ===================================================
-         NEW USER
-      =================================================== */
-
-      create: {
-        id: user.id,
-        email: incomingEmail,
-
-        // Phone আপাতত null থাকবে
-        phone: null,
-
-        fullName: incomingFullName,
-        role: role || "CUSTOMER",
-        status: "ACTIVE",
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        fullName: true,
+        role: true,
+        status: true,
       },
     });
-
-    /* =====================================================
-       SUCCESS RESPONSE
-    ===================================================== */
 
     return res.status(200).json({
       success: true,
       user: dbUser,
     });
   } catch (err: any) {
-    /* =====================================================
-       ERROR
-    ===================================================== */
-
     console.error(
       "Backend Sync Profile Error:",
       err
@@ -549,40 +450,20 @@ export const getAllUsers = async (
 // =========================================================
 
 export const deleteCurrentUser = async (
-  req: Request,
+  req: AuthRequest,
   res: Response
 ) => {
   try {
-    // 1. Authorization header থেকে token নেওয়া
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader?.startsWith("Bearer ")) {
+    const userId = req.user?.id;
+    if (!userId) {
       return res.status(401).json({
         success: false,
-        message: "Unauthorized: No token provided",
+        message: "Authentication is required.",
       });
     }
 
-    const token = authHeader.split(" ")[1];
-
-    // 2. Supabase token verify করা
-    const {
-      data: { user },
-      error: authError,
-    } = await supabaseAdmin.auth.getUser(token);
-
-    if (authError || !user) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized: Invalid Supabase token",
-      });
-    }
-
-    // 3. Prisma database-এ user আছে কি না দেখা
     const dbUser = await prisma.user.findUnique({
-      where: {
-        id: user.id,
-      },
+      where: { id: userId },
       select: {
         id: true,
       },
@@ -595,30 +476,10 @@ export const deleteCurrentUser = async (
       });
     }
 
-    // 4. Supabase Auth account delete করা
-    const { error: deleteAuthError } =
-      await supabaseAdmin.auth.admin.deleteUser(user.id);
-
-    if (deleteAuthError) {
-      console.error(
-        "Supabase Account Delete Error:",
-        deleteAuthError
-      );
-
-      return res.status(500).json({
-        success: false,
-        message: "Failed to delete authentication account",
-      });
-    }
-
-    // 5. Prisma database থেকে user delete করা
     await prisma.user.delete({
-      where: {
-        id: user.id,
-      },
+      where: { id: userId },
     });
 
-    // 6. Success response
     return res.status(200).json({
       success: true,
       message: "Account deleted successfully",
@@ -1016,12 +877,6 @@ export async function deleteAdminUser(req: AuthRequest, res: Response) {
       }
     );
 
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-    } catch (authErr) {
-      console.warn("Could not delete from Supabase Auth:", authErr);
-    }
-
     await createActivity({
       userId: req.user?.id,
       action: "DELETE",
@@ -1074,12 +929,6 @@ export async function bulkDeleteAdminUsers(req: AuthRequest, res: Response) {
         timeout: 45000,
       }
     );
-
-    for (const uid of filteredIds) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(uid);
-      } catch (e) {}
-    }
 
     await createActivity({
       userId: req.user?.id,

@@ -22,9 +22,9 @@ import {
 const router = Router();
 
 // =========================================================
-// Sync Supabase profile with database
+// Sync the authenticated backend profile with the database
 // =========================================================
-router.post("/sync-profile", syncUserProfile);
+router.post("/sync-profile", requireAuth, syncUserProfile);
 
 // =========================================================
 // Test route

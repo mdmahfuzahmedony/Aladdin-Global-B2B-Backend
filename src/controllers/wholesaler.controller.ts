@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
+import { randomUUID } from "crypto";
 
 import { prisma } from "../config/prisma";
-import { supabaseAdmin } from "../config/supabase-admin";
+import { hashPassword } from "../services/password.service";
 
 // =====================================================
 // WHOLESALER REGISTER
@@ -229,60 +230,8 @@ export const registerWholesaler = async (
     // 5. CREATE SUPABASE AUTH USER
     // =====================================================
 
-    const {
-      data: authData,
-      error: authError,
-    } =
-      await supabaseAdmin.auth.admin.createUser({
-        email: normalizedEmail,
-
-        password,
-
-        // OTP already verified by our system
-        email_confirm: true,
-
-        user_metadata: {
-          full_name:
-            fullName.trim(),
-
-          phone:
-            normalizedPhone,
-
-          role: "WHOLESALER",
-        },
-      });
-
-    // -----------------------------------------------------
-    // Supabase error
-    // -----------------------------------------------------
-
-    if (authError) {
-      console.error(
-        "❌ Supabase Wholesaler Auth Error:",
-        authError,
-      );
-
-      return res.status(400).json({
-        success: false,
-        message: authError.message,
-      });
-    }
-
-    // -----------------------------------------------------
-    // No Supabase user
-    // -----------------------------------------------------
-
-    if (!authData.user) {
-      return res.status(500).json({
-        success: false,
-        message:
-          "Failed to create Supabase user",
-      });
-    }
-
-    // Save ID for rollback
-    supabaseUserId =
-      authData.user.id;
+    supabaseUserId = randomUUID();
+    const passwordHash = await hashPassword(password);
 
     // =====================================================
     // 6. CREATE USER + WHOLESALER
@@ -304,6 +253,8 @@ export const registerWholesaler = async (
 
                 fullName:
                   fullName.trim(),
+
+                password: passwordHash,
 
                 role: "WHOLESALER",
 
@@ -480,31 +431,6 @@ export const registerWholesaler = async (
       "❌ Wholesaler Registration Error:",
       error,
     );
-
-    // =====================================================
-    // 11. ROLLBACK SUPABASE USER
-    //
-    // যদি Supabase user তৈরি হয় কিন্তু Prisma save
-    // fail করে, তাহলে orphan Supabase user delete হবে।
-    // =====================================================
-
-    if (supabaseUserId) {
-      try {
-        await supabaseAdmin.auth.admin.deleteUser(
-          supabaseUserId,
-        );
-
-        console.log(
-          "↩️ Orphan Supabase user deleted:",
-          supabaseUserId,
-        );
-      } catch (deleteError) {
-        console.error(
-          "❌ Failed to delete orphan Supabase user:",
-          deleteError,
-        );
-      }
-    }
 
     // =====================================================
     // 12. ERROR RESPONSE

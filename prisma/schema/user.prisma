@@ -8,6 +8,7 @@ model User {
   phone     String?    @unique
   status    UserStatus @default(ACTIVE)
   password  String?
+  passwordResetTokens PasswordResetToken[]
 
   activityLogs         ActivityLog[]
   affiliate            Affiliate?
@@ -29,6 +30,17 @@ model User {
   pendingCheckouts PendingCheckout[]
 
   customerOrders CustomerOrder[]
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum UserRole {
