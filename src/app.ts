@@ -1,7 +1,7 @@
-
 import dotenv from "dotenv";
 dotenv.config();
 
+import path from "path";
 import express from "express";
 import cors from "cors";
 
@@ -128,11 +128,12 @@ app.use(
 );
 
 // =====================================================
-// BODY PARSER
+// BODY PARSER & STATIC UPLOADS
 // =====================================================
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 // =====================================================
 // ROOT + TEST ROUTES

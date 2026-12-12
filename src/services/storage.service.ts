@@ -1,45 +1,66 @@
-import { supabaseAdmin } from "../config/supabase-admin";
+import fs from "fs/promises";
+import path from "path";
 
-const BUCKET =
-  process.env.SUPABASE_MEDIA_BUCKET || "media";
+const UPLOAD_ROOT = path.resolve(process.cwd(), "uploads");
+const DEFAULT_FOLDER =
+  (process.env.LOCAL_MEDIA_FOLDER || "products")
+    .replace(/^\/+|\/+$/g, "") || "products";
 
-console.log("=================================");
-console.log("SUPABASE MEDIA BUCKET:", BUCKET);
-console.log("=================================");
+const BASE_URL = (
+  process.env.PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://api.aladdinglobalb2b.com"
+).replace(/\/+$/, "");
+
+function normalizeRelativePath(inputPath: string): string {
+  const cleaned = inputPath
+    .replace(/^\/+/, "")
+    .replace(/^uploads\//i, "")
+    .replace(/\.\./g, "");
+
+  return cleaned.includes("/")
+    ? cleaned
+    : `${DEFAULT_FOLDER}/${cleaned}`;
+}
 
 export const uploadToStorage = async (
   buffer: Buffer,
-  path: string,
-  contentType: string
+  filePath: string,
+  _contentType?: string
 ) => {
-  const { error } = await supabaseAdmin.storage
-    .from(BUCKET)
-    .upload(path, buffer, {
-      contentType,
-      upsert: false,
-    });
+  const relativePath = normalizeRelativePath(filePath);
+  const fullPath = path.resolve(UPLOAD_ROOT, relativePath);
 
-  if (error) {
-    throw new Error(error.message);
+  if (!fullPath.startsWith(UPLOAD_ROOT)) {
+    throw new Error("Invalid upload path");
   }
 
-  const { data } = supabaseAdmin.storage
-    .from(BUCKET)
-    .getPublicUrl(path);
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, buffer);
+
+  const normalizedUrlPath = relativePath.split(path.sep).join("/");
 
   return {
-    url: data.publicUrl,
-    path,
+    url: `${BASE_URL}/uploads/${normalizedUrlPath}`,
+    path: normalizedUrlPath,
   };
 };
 
-export const deleteFromStorage = async (path: string) => {
-  const { error } = await supabaseAdmin.storage
-    .from(BUCKET)
-    .remove([path]);
+export const deleteFromStorage = async (filePath: string) => {
+  const relativePath = normalizeRelativePath(filePath);
+  const fullPath = path.resolve(UPLOAD_ROOT, relativePath);
 
-  if (error) {
-    throw new Error(error.message);
+  if (!fullPath.startsWith(UPLOAD_ROOT)) {
+    throw new Error("Invalid delete path");
+  }
+
+  try {
+    await fs.unlink(fullPath);
+  } catch (err: any) {
+    if (err?.code === "ENOENT") {
+      return true;
+    }
+    throw err;
   }
 
   return true;
