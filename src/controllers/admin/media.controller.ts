@@ -1,4 +1,5 @@
 import { Response } from "express";
+import crypto from "crypto";
 
 import sharp from "sharp";
 import { MediaCategory } from "@prisma/client";
@@ -303,20 +304,9 @@ export const uploadMedia = async (
       // ----------------------------------
       // Create unique storage filename
       //
-      // IMPORTANT:
-      // This is the actual file name
-      // stored in Supabase.
-      // ----------------------------------
-
-      const uniqueName = `${Date.now()}-${Math.random()
-        .toString(36)
-        .substring(2, 10)}.webp`;
+      const uniqueName = `${crypto.randomUUID()}.webp`;
 
       const storagePath = `${folder}/${uniqueName}`;
-
-      // ----------------------------------
-      // Upload WebP to Supabase
-      // ----------------------------------
 
       const uploaded = await uploadToStorage(
         webpBuffer,
@@ -386,16 +376,13 @@ export const uploadMedia = async (
     // VIDEO → ORIGINAL FORMAT
     // ====================================
 
-    const extension = file.originalname.includes(".")
-      ? file.originalname
-          .split(".")
-          .pop()
-          ?.toLowerCase() || "mp4"
-      : "mp4";
-
-    const uniqueName = `${Date.now()}-${Math.random()
-      .toString(36)
-      .substring(2, 10)}.${extension}`;
+    const extension =
+      file.originalname
+        .split(".")
+        .pop()
+        ?.toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "mp4";
+    const uniqueName = `${crypto.randomUUID()}.${extension}`;
 
     const storagePath = `${folder}/${uniqueName}`;
 
@@ -454,7 +441,7 @@ export const uploadMedia = async (
     console.error("Upload Media Error:", error);
 
     // ------------------------------------
-    // Cleanup Supabase file if DB failed
+    // Remove the uploaded file if saving the media record failed.
     // ------------------------------------
 
     if (uploadedPath) {
@@ -462,7 +449,7 @@ export const uploadMedia = async (
         await deleteFromStorage(uploadedPath);
       } catch (cleanupError) {
         console.error(
-          "Supabase Cleanup Error:",
+          "Local file cleanup error:",
           cleanupError
         );
       }
@@ -605,7 +592,7 @@ export const deleteMedia = async (
     }
 
     // ------------------------------------
-    // Delete from Supabase
+    // Delete the local file.
     // ------------------------------------
 
     await deleteFromStorage(media.path);

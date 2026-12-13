@@ -3,9 +3,10 @@ import crypto from "crypto";
 import path from "path";
 
 import { AuthRequest } from "../middleware/auth-middleware";
-import { supabaseAdmin } from "../config/supabase-admin";
-
-const BUCKET_NAME = "product-images";
+import {
+  deleteFromStorage,
+  uploadToStorage,
+} from "../services/storage.service";
 
 export async function uploadProductImage(
   req: AuthRequest,
@@ -39,33 +40,17 @@ export async function uploadProductImage(
 
     const filePath = `products/${crypto.randomUUID()}-${safeName}${extension}`;
 
-    const { error: uploadError } = await supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .upload(filePath, file.buffer, {
-        contentType: file.mimetype,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      console.error("Supabase upload error:", uploadError);
-
-      return res.status(500).json({
-        success: false,
-        error: uploadError.message,
-      });
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl(filePath);
+    const uploaded = await uploadToStorage(
+      file.buffer,
+      filePath,
+      file.mimetype
+    );
 
     return res.status(201).json({
       success: true,
       data: {
-        url: publicUrl,
-        path: filePath,
+        url: uploaded.url,
+        path: uploaded.path,
       },
     });
   } catch (error: any) {
@@ -88,19 +73,30 @@ export async function deleteProductImage(
     let filePath = String(requestedPath || "").trim();
 
     if (!filePath && url) {
-      const marker =
-        `/storage/v1/object/public/${BUCKET_NAME}/`;
-
       const urlString = String(url);
+      const uploadMarker = "/uploads/";
+      const legacyStorageMarker =
+        "/storage/v1/object/public/product-images/";
+      const uploadIndex = urlString.indexOf(uploadMarker);
 
-      const index = urlString.indexOf(marker);
+      if (uploadIndex !== -1) {
+        filePath = urlString.substring(uploadIndex + uploadMarker.length);
+      } else {
+        const legacyStorageIndex =
+          urlString.indexOf(legacyStorageMarker);
 
-      if (index !== -1) {
-        filePath = decodeURIComponent(
-          urlString.substring(index + marker.length)
-        );
+        if (legacyStorageIndex !== -1) {
+          filePath = urlString.substring(
+            legacyStorageIndex + legacyStorageMarker.length
+          );
+        }
       }
     }
+
+    filePath = filePath
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "")
+      .replace(/^uploads\//i, "");
 
     if (!filePath) {
       return res.status(400).json({
@@ -116,22 +112,7 @@ export async function deleteProductImage(
       });
     }
 
-    const { error: deleteError } =
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .remove([filePath]);
-
-    if (deleteError) {
-      console.error(
-        "Supabase delete error:",
-        deleteError
-      );
-
-      return res.status(500).json({
-        success: false,
-        error: deleteError.message,
-      });
-    }
+    await deleteFromStorage(filePath);
 
     return res.status(200).json({
       success: true,
@@ -196,37 +177,17 @@ export async function uploadStoreImage(
     const filePath =
       `stores/${req.user.id}/${crypto.randomUUID()}-${safeName}${extension}`;
 
-    const { error: uploadError } =
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .upload(filePath, file.buffer, {
-          contentType: file.mimetype,
-          upsert: false,
-        });
-
-    if (uploadError) {
-      console.error(
-        "Supabase store image upload error:",
-        uploadError
-      );
-
-      return res.status(500).json({
-        success: false,
-        error: uploadError.message,
-      });
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl(filePath);
+    const uploaded = await uploadToStorage(
+      file.buffer,
+      filePath,
+      file.mimetype
+    );
 
     return res.status(201).json({
       success: true,
       data: {
-        url: publicUrl,
-        path: filePath,
+        url: uploaded.url,
+        path: uploaded.path,
       },
     });
   } catch (error: any) {
@@ -284,37 +245,17 @@ export async function uploadBannerImage(
     const filePath =
       `banners/${crypto.randomUUID()}-${safeName}${extension}`;
 
-    const { error: uploadError } =
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .upload(filePath, file.buffer, {
-          contentType: file.mimetype,
-          upsert: false,
-        });
-
-    if (uploadError) {
-      console.error(
-        "Supabase banner image upload error:",
-        uploadError
-      );
-
-      return res.status(500).json({
-        success: false,
-        error: uploadError.message,
-      });
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl(filePath);
+    const uploaded = await uploadToStorage(
+      file.buffer,
+      filePath,
+      file.mimetype
+    );
 
     return res.status(201).json({
       success: true,
       data: {
-        url: publicUrl,
-        path: filePath,
+        url: uploaded.url,
+        path: uploaded.path,
       },
     });
   } catch (error: any) {
@@ -376,37 +317,17 @@ export async function uploadCategoryImage(
     const filePath =
       `categories/${crypto.randomUUID()}-${safeName}${extension}`;
 
-    const { error: uploadError } =
-      await supabaseAdmin.storage
-        .from(BUCKET_NAME)
-        .upload(filePath, file.buffer, {
-          contentType: file.mimetype,
-          upsert: false,
-        });
-
-    if (uploadError) {
-      console.error(
-        "Supabase category image upload error:",
-        uploadError
-      );
-
-      return res.status(500).json({
-        success: false,
-        error: uploadError.message,
-      });
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl(filePath);
+    const uploaded = await uploadToStorage(
+      file.buffer,
+      filePath,
+      file.mimetype
+    );
 
     return res.status(201).json({
       success: true,
       data: {
-        url: publicUrl,
-        path: filePath,
+        url: uploaded.url,
+        path: uploaded.path,
       },
     });
   } catch (error: any) {

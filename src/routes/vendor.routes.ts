@@ -1,25 +1,7 @@
-
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
 
-import {
-  registerVendor,
-  getVendors,
-  getMyStoreSettings,
-  updateMyStoreSettings,
-  getMyVendorProducts,
-  getVendorStore,
-  getVendorDetails,
-  updateVendor,
-  updateVendorStatus,
-  bulkUpdateVendorStatus,
-  deleteVendor,
-  bulkDeleteVendors,
-  requestStoreChange,
-  getMyStoreChangeRequests,
-  getAdminVendorChangeRequests,
-  reviewVendorChangeRequest,
-} from "../controllers/vendor.controller";
+import { registerVendor } from "../controllers/vendor.controller";
 
 import {
   getMyProductCoupon,
@@ -95,7 +77,7 @@ const handleUpload = (
         if (error.code === "LIMIT_FILE_SIZE") {
           res.status(400).json({
             success: false,
-            message: "à¦ªà§à¦°à¦¤à¦¿à¦Ÿà¦¿ à¦«à¦¾à¦‡à¦²à§‡à¦° à¦¸à¦¾à¦‡à¦œ à¦¸à¦°à§à¦¬à§‹à¦šà§à¦š à§¨à§¦ MB à¦¹à¦¤à§‡ à¦ªà¦¾à¦°à¦¬à§‡à¥¤",
+            message: "প্রতিটি ফাইলের সাইজ সর্বোচ্চ ২০ MB হতে পারবে।",
           });
           return;
         }
@@ -104,7 +86,7 @@ const handleUpload = (
           res.status(400).json({
             success: false,
             message:
-              "à¦…à¦ªà§à¦°à¦¤à§à¦¯à¦¾à¦¶à¦¿à¦¤ à¦«à¦¾à¦‡à¦² à¦«à¦¿à¦²à§à¦¡à¥¤ NID Front, NID Back, Trade License à¦“ TIN-à¦à¦° field name à¦ªà¦°à§€à¦•à§à¦·à¦¾ à¦•à¦°à§‹à¥¤",
+              "অপ্রত্যাশিত ফাইল ফিল্ড। NID Front, NID Back, Trade License ও TIN-এর field name পরীক্ষা করো।",
           });
           return;
         }
@@ -112,7 +94,7 @@ const handleUpload = (
         if (error.code === "LIMIT_FILE_COUNT") {
           res.status(400).json({
             success: false,
-            message: "à¦¸à¦°à§à¦¬à§‹à¦šà§à¦š à§ªà¦Ÿà¦¿ à¦«à¦¾à¦‡à¦² à¦†à¦ªà¦²à§‹à¦¡ à¦•à¦°à¦¾ à¦¯à¦¾à¦¬à§‡à¥¤",
+            message: "সর্বোচ্চ ৪টি ফাইল আপলোড করা যাবে।",
           });
           return;
         }
@@ -120,7 +102,7 @@ const handleUpload = (
         if (error.code === "LIMIT_PART_COUNT") {
           res.status(400).json({
             success: false,
-            message: "à¦…à¦¨à§à¦°à§‹à¦§à§‡ à¦…à¦¤à¦¿à¦°à¦¿à¦•à§à¦¤ form fields à¦¬à¦¾ files à¦°à§Ÿà§‡à¦›à§‡à¥¤",
+            message: "অনুরোধে অতিরিক্ত form fields বা files রয়েছে।",
           });
           return;
         }
@@ -182,70 +164,6 @@ router.post(
   registerVendor
 );
 
-// GET /api/vendors
-router.get(
-  "/",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  getVendors
-);
-
-// GET /api/vendors/store/settings
-router.get(
-  "/store/settings",
-  requireAuth,
-  requireRole("VENDOR"),
-  getMyStoreSettings
-);
-
-// PUT /api/vendors/store/settings
-router.put(
-  "/store/settings",
-  requireAuth,
-  requireRole("VENDOR"),
-  updateMyStoreSettings
-);
-
-// POST /api/vendors/store/change-request
-router.post(
-  "/store/change-request",
-  requireAuth,
-  requireRole("VENDOR"),
-  requestStoreChange
-);
-
-// GET /api/vendors/store/change-request
-router.get(
-  "/store/change-request",
-  requireAuth,
-  requireRole("VENDOR"),
-  getMyStoreChangeRequests
-);
-
-// GET /api/vendors/change-requests/all
-router.get(
-  "/change-requests/all",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  getAdminVendorChangeRequests
-);
-
-// PATCH /api/vendors/change-requests/:id/review
-router.patch(
-  "/change-requests/:id/review",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  reviewVendorChangeRequest
-);
-
-// GET /api/vendors/me/products
-router.get(
-  "/me/products",
-  requireAuth,
-  requireRole("VENDOR"),
-  getMyVendorProducts
-);
-
 // Product coupon routes
 // GET    /api/vendors/me/products/:productId/coupon
 // POST   /api/vendors/me/products/:productId/coupon
@@ -292,52 +210,6 @@ router.delete(
   requireAuth,
   requireRole("VENDOR", "SUPER_ADMIN", "MANAGER"),
   deleteMyCoupon
-);
-
-// Public vendor store
-router.get("/store/:vendorId", getVendorStore);
-
-// Vendor details
-router.get("/:vendorId", getVendorDetails);
-
-// Update vendor
-router.put(
-  "/:vendorId",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  updateVendor
-);
-
-// Bulk update vendor status
-router.patch(
-  "/bulk-status",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  bulkUpdateVendorStatus
-);
-
-// Update vendor status
-router.patch(
-  "/:vendorId/status",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  updateVendorStatus
-);
-
-// Bulk delete vendors
-router.delete(
-  "/bulk",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  bulkDeleteVendors
-);
-
-// Delete vendor
-router.delete(
-  "/:vendorId",
-  requireAuth,
-  requireRole("SUPER_ADMIN", "MANAGER"),
-  deleteVendor
 );
 
 export default router;
