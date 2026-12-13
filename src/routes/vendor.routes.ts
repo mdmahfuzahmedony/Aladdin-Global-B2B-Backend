@@ -109,7 +109,7 @@ const handleUpload = (
         if (error.code === "LIMIT_PART_COUNT") {
           res.status(400).json({
             success: false,
-            message: "অনুরোধে অতিরিক্ত form fields বা files রয়েছে।",
+            message: "অনুরোধে অতিরিক্ত form fields বা files রয়েছে।",
           });
           return;
         }
