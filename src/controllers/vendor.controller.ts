@@ -14,6 +14,62 @@ const VENDOR_DOCS_ROOT = path.resolve(
   "vendor-documents"
 );
 
+export async function getVendors(_req: AuthRequest, res: Response) {
+  try {
+    const vendors = await prisma.vendor.findMany({
+      select: {
+        id: true,
+        userId: true,
+        storeName: true,
+        businessCategory: true,
+        status: true,
+        createdAt: true,
+        user: {
+          select: {
+            fullName: true,
+            email: true,
+            phone: true,
+          },
+        },
+        location: {
+          select: {
+            division: true,
+            district: true,
+            upazila: true,
+            area: true,
+            fullAddress: true,
+          },
+        },
+        storeChangeRequests: {
+          where: { status: "PENDING" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return res.json({
+      success: true,
+      data: vendors.map(({ user, storeChangeRequests, ...vendor }) => ({
+        ...vendor,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        user,
+        hasPendingChangeRequest: storeChangeRequests.length > 0,
+        pendingChangeRequest: storeChangeRequests[0] ?? null,
+      })),
+    });
+  } catch (error: unknown) {
+    console.error("Fetch vendors error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to fetch vendors",
+    });
+  }
+}
+
 // =====================================================
 // REGISTER VENDOR
 // =====================================================

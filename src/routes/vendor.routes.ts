@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
 
-import { registerVendor } from "../controllers/vendor.controller";
+import { getVendors, registerVendor } from "../controllers/vendor.controller";
 
 import {
   getMyProductCoupon,
@@ -17,6 +17,13 @@ import {
 } from "../middleware/auth-middleware";
 
 const router = Router();
+
+router.get(
+  "/",
+  requireAuth,
+  requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
+  getVendors
+);
 
 // Allowed document formats: PDF, JPG, JPEG, PNG, WebP
 const ALLOWED_MIME_TYPES = new Set([
