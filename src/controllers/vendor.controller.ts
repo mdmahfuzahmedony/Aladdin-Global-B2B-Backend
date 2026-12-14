@@ -70,6 +70,69 @@ export async function getVendors(_req: AuthRequest, res: Response) {
   }
 }
 
+export async function getVendorById(req: AuthRequest, res: Response) {
+  try {
+    const { id } = req.params;
+
+    const vendor = await prisma.vendor.findUnique({
+      where: { id },
+      include: {
+        location: true,
+        payout: true,
+        settings: true,
+        storeChangeRequests: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+        },
+      },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        error: "Vendor not found",
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: vendor.userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        status: true,
+      },
+    });
+
+    const changeRequests = Array.isArray(vendor.storeChangeRequests)
+      ? vendor.storeChangeRequests
+      : [];
+
+    return res.json({
+      success: true,
+      data: {
+        ...vendor,
+        user,
+        fullName: user?.fullName ?? null,
+        email: user?.email ?? null,
+        phone: user?.phone ?? null,
+        hasPendingChangeRequest: changeRequests.some(
+          (item) => item.status === "PENDING"
+        ),
+        pendingChangeRequest:
+          changeRequests.find((item) => item.status === "PENDING") ?? null,
+      },
+    });
+  } catch (error: unknown) {
+    console.error("Fetch vendor by id error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to fetch vendor details",
+    });
+  }
+}
+
 // =====================================================
 // REGISTER VENDOR
 // =====================================================

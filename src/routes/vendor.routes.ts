@@ -1,7 +1,11 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
 
-import { getVendors, registerVendor } from "../controllers/vendor.controller";
+import {
+  getVendors,
+  getVendorById,
+  registerVendor,
+} from "../controllers/vendor.controller";
 
 import {
   getMyProductCoupon,
@@ -23,6 +27,13 @@ router.get(
   requireAuth,
   requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
   getVendors
+);
+
+router.get(
+  "/:id",
+  requireAuth,
+  requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
+  getVendorById
 );
 
 // Allowed document formats: PDF, JPG, JPEG, PNG, WebP
