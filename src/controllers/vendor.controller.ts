@@ -72,7 +72,13 @@ export async function getVendors(_req: AuthRequest, res: Response) {
 
 export async function getVendorById(req: AuthRequest, res: Response) {
   try {
-    const { id } = req.params;
+    const id = req.params.id;
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid vendor id",
+      });
+    }
 
     const vendor = await prisma.vendor.findUnique({
       where: { id },
@@ -80,10 +86,6 @@ export async function getVendorById(req: AuthRequest, res: Response) {
         location: true,
         payout: true,
         settings: true,
-        storeChangeRequests: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-        },
       },
     });
 
@@ -105,23 +107,26 @@ export async function getVendorById(req: AuthRequest, res: Response) {
       },
     });
 
-    const changeRequests = Array.isArray(vendor.storeChangeRequests)
-      ? vendor.storeChangeRequests
-      : [];
+    const changeRequests = await prisma.vendorStoreChangeRequest.findMany({
+      where: { vendorId: vendor.id },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    });
 
     return res.json({
       success: true,
       data: {
         ...vendor,
+        storeChangeRequests: changeRequests,
         user,
         fullName: user?.fullName ?? null,
         email: user?.email ?? null,
         phone: user?.phone ?? null,
         hasPendingChangeRequest: changeRequests.some(
-          (item) => item.status === "PENDING"
+          (request) => request.status === "PENDING"
         ),
         pendingChangeRequest:
-          changeRequests.find((item) => item.status === "PENDING") ?? null,
+          changeRequests.find((request) => request.status === "PENDING") ?? null,
       },
     });
   } catch (error: unknown) {
