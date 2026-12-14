@@ -8,6 +8,8 @@ import {
   updateVendorStatus,
 } from "../controllers/vendor.controller";
 
+import { getMyProducts } from "../controllers/product.controller";
+
 import {
   getMyProductCoupon,
   createMyProductCoupon,
@@ -28,6 +30,13 @@ router.get(
   requireAuth,
   requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
   getVendors
+);
+
+router.get(
+  "/me/products",
+  requireAuth,
+  requireRole("VENDOR", "SUPER_ADMIN", "MANAGER", "ADMIN"),
+  getMyProducts
 );
 
 router.get(
