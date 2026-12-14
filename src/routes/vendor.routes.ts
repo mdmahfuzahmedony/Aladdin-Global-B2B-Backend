@@ -5,6 +5,7 @@ import {
   getVendors,
   getVendorById,
   registerVendor,
+  updateVendorStatus,
 } from "../controllers/vendor.controller";
 
 import {
@@ -34,6 +35,13 @@ router.get(
   requireAuth,
   requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
   getVendorById
+);
+
+router.patch(
+  "/:id/status",
+  requireAuth,
+  requireRole("SUPER_ADMIN", "MANAGER", "ADMIN"),
+  updateVendorStatus
 );
 
 // Allowed document formats: PDF, JPG, JPEG, PNG, WebP

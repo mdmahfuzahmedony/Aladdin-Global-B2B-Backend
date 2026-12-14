@@ -2,6 +2,7 @@ import { Response } from "express";
 import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { VendorStatus } from "@prisma/client";
 
 import { prisma } from "../config/prisma";
 import { AuthRequest } from "../middleware/auth-middleware";
@@ -12,6 +13,10 @@ const VENDOR_DOCS_ROOT = path.resolve(
   process.cwd(),
   "uploads",
   "vendor-documents"
+);
+
+const ALLOWED_VENDOR_STATUSES = new Set<string>(
+  Object.values(VendorStatus)
 );
 
 export async function getVendors(_req: AuthRequest, res: Response) {
@@ -134,6 +139,105 @@ export async function getVendorById(req: AuthRequest, res: Response) {
     return res.status(500).json({
       success: false,
       error: "Failed to fetch vendor details",
+    });
+  }
+}
+
+export async function updateVendorStatus(req: AuthRequest, res: Response) {
+  try {
+    const id = req.params.id;
+    if (typeof id !== "string" || !id.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid vendor id",
+      });
+    }
+
+    const rawStatus =
+      typeof req.body?.status === "string"
+        ? req.body.status.trim().toUpperCase()
+        : "";
+
+    if (!rawStatus || !ALLOWED_VENDOR_STATUSES.has(rawStatus)) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid vendor status. Allowed statuses: ${Array.from(
+          ALLOWED_VENDOR_STATUSES
+        ).join(", ")}`,
+      });
+    }
+
+    const nextStatus = rawStatus as VendorStatus;
+
+    const existingVendor = await prisma.vendor.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        storeName: true,
+        status: true,
+      },
+    });
+
+    if (!existingVendor) {
+      return res.status(404).json({
+        success: false,
+        error: "Vendor not found",
+      });
+    }
+
+    const updatedVendor = await prisma.vendor.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+      },
+      include: {
+        location: true,
+        payout: true,
+        settings: true,
+      },
+    });
+
+    const user = await prisma.user.findUnique({
+      where: { id: updatedVendor.userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        status: true,
+      },
+    });
+
+    try {
+      await createNotification({
+        userId: updatedVendor.userId,
+        type: "VENDOR_STATUS",
+        title: "Vendor Status Updated",
+        message: `${updatedVendor.storeName} স্টোরের স্ট্যাটাস ${nextStatus} করা হয়েছে।`,
+        entityId: updatedVendor.id,
+        entityType: "VENDOR",
+      });
+    } catch (notificationError) {
+      console.error("Vendor status notification error:", notificationError);
+    }
+
+    return res.json({
+      success: true,
+      message: `Vendor status updated to ${nextStatus}`,
+      data: {
+        ...updatedVendor,
+        user,
+        fullName: user?.fullName ?? null,
+        email: user?.email ?? null,
+        phone: user?.phone ?? null,
+      },
+    });
+  } catch (error: unknown) {
+    console.error("Update vendor status error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Failed to update vendor status",
     });
   }
 }
