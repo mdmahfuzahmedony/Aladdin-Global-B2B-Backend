@@ -8,7 +8,7 @@ import {
   updateVendorStatus,
 } from "../controllers/vendor.controller";
 
-import { getMyProducts } from "../controllers/product.controller";
+
 
 import {
   getMyProductCoupon,
@@ -22,6 +22,7 @@ import {
   requireAuth,
   requireRole,
 } from "../middleware/auth-middleware";
+import { getMyProducts } from "../controllers/Product.controller";
 
 const router = Router();
 

@@ -2672,3 +2672,83 @@ export async function deleteProduct(
     });
   }
 }
+
+// =====================================================
+// GET LOGGED-IN VENDOR PRODUCTS (/api/vendors/me/products)
+// =====================================================
+
+export async function getMyProducts(
+  req: AuthRequest,
+  res: Response
+) {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required",
+      });
+    }
+
+    const vendor = await prisma.vendor.findUnique({
+      where: { userId: req.user.id },
+      select: { id: true },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        error: "Vendor profile not found",
+      });
+    }
+
+    const products = await prisma.product.findMany({
+      where: {
+        vendorId: vendor.id,
+      },
+      include: {
+        category: true,
+        pricing: true,
+        coupon: true,
+        deliverySettings: {
+          include: {
+            rates: true,
+          },
+        },
+        newArrivalAttribute: true,
+        flashSaleAttribute: true,
+        featuredAttribute: true,
+        topSellerAttribute: true,
+        topRatedAttribute: true,
+        trustedAttribute: true,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    const mappedProducts = products.map((p: any) => {
+      const reg = Number(p.pricing?.customerRegularPrice ?? 0);
+      const sale = Number(p.pricing?.customerSalePrice ?? 0);
+      const eff = sale > 0 ? sale : reg;
+
+      return {
+        ...p,
+        price: eff,
+        regularPrice: reg,
+        salePrice: sale > 0 ? sale : null,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: mappedProducts,
+    });
+  } catch (error: any) {
+    console.error("GET MY PRODUCTS ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: error?.message || "Failed to fetch vendor products",
+    });
+  }
+}
