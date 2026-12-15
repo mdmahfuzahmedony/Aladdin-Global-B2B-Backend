@@ -71,7 +71,19 @@ export const bookSteadfastCourier = async (
         vendorId: vendor.id,
       },
       include: {
-        items: true,
+        items: {
+          include: {
+            product: {
+              select: {
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         courierShipment: true,
       },
     });
@@ -80,6 +92,19 @@ export const bookSteadfastCourier = async (
       return res.status(404).json({
         success: false,
         message: "Order not found or access denied",
+      });
+    }
+
+    if (
+      order.items.some(
+        (item) =>
+          item.product?.deliverySettings?.scope === "UPAZILA_BASED"
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "UPAZILA_BASED orders must be fulfilled locally and cannot be booked with a courier",
       });
     }
 
@@ -345,6 +370,19 @@ export const getSteadfastTracking = async (
             id: true,
             orderNumber: true,
             status: true,
+            items: {
+              select: {
+                product: {
+                  select: {
+                    deliverySettings: {
+                      select: {
+                        scope: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -354,6 +392,19 @@ export const getSteadfastTracking = async (
       return res.status(404).json({
         success: false,
         message: "Shipment not found",
+      });
+    }
+
+    if (
+      shipment.vendorOrder.items.some(
+        (item) =>
+          item.product?.deliverySettings?.scope === "UPAZILA_BASED"
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "UPAZILA_BASED orders use local fulfillment and do not have courier tracking",
       });
     }
 

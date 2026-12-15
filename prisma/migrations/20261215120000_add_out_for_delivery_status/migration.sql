@@ -1,0 +1,1 @@
+ALTER TYPE "CustomerOrderStatus" ADD VALUE 'OUT_FOR_DELIVERY';

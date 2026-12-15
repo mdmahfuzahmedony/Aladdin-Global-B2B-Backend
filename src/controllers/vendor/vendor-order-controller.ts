@@ -25,6 +25,10 @@ async function syncCustomerOrderStatus(
     newStatus = CustomerOrderStatus.DELIVERED;
   } else if (statuses.every((s) => s === CustomerOrderStatus.CANCELLED)) {
     newStatus = CustomerOrderStatus.CANCELLED;
+  } else if (
+    statuses.some((s) => s === CustomerOrderStatus.OUT_FOR_DELIVERY)
+  ) {
+    newStatus = CustomerOrderStatus.OUT_FOR_DELIVERY;
   } else if (statuses.some((s) => s === CustomerOrderStatus.SHIPPED)) {
     newStatus = CustomerOrderStatus.SHIPPED;
   } else if (
@@ -69,8 +73,17 @@ const transitions: Record<string, string[]> = {
   PROCESSING: ["PACKED"],
   PACKED: ["SHIPPED"],
   SHIPPED: ["DELIVERED"],
+  OUT_FOR_DELIVERY: ["DELIVERED"],
   DELIVERED: [],
   CANCELLED: [],
+};
+
+const upazilaTransitions: Record<string, string[]> = {
+  ...transitions,
+  PENDING: ["CONFIRMED", "PROCESSING", "CANCELLED"],
+  PROCESSING: ["PACKED", "OUT_FOR_DELIVERY"],
+  PACKED: ["SHIPPED", "OUT_FOR_DELIVERY"],
+  SHIPPED: ["DELIVERED"],
 };
 
 async function getVendorId(userId: string) {
@@ -179,6 +192,11 @@ export const getVendorOrders = async (
                 id: true,
                 title: true,
                 images: true,
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
               },
             },
           },
@@ -255,6 +273,11 @@ export const getVendorOrderDetails = async (
                 id: true,
                 title: true,
                 images: true,
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
               },
             },
           },
@@ -355,6 +378,11 @@ export const updateVendorOrderStatus = async (
                 id: true,
                 title: true,
                 images: true,
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
               },
             },
           },
@@ -367,7 +395,14 @@ export const updateVendorOrderStatus = async (
           return { error: "NOT_FOUND" };
         }
 
-        const allowed = transitions[order.status] ?? [];
+        const isUpazilaBasedOrder = order.items.some(
+          (item) =>
+            item.product?.deliverySettings?.scope === "UPAZILA_BASED"
+        );
+        const allowedTransitions = isUpazilaBasedOrder
+          ? upazilaTransitions
+          : transitions;
+        const allowed = allowedTransitions[order.status] ?? [];
 
         if (!allowed.includes(status)) {
           return {
@@ -450,6 +485,11 @@ export const updateVendorOrderStatus = async (
                 id: true,
                 title: true,
                 images: true,
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
               },
             },
           },
@@ -495,6 +535,7 @@ export const updateVendorOrderStatus = async (
           PROCESSING: "প্রক্রিয়াধীন রয়েছে",
           PACKED: "প্যাক করা হয়েছে",
           SHIPPED: "ডেলিভারির জন্য পাঠানো হয়েছে",
+          OUT_FOR_DELIVERY: "ডেলিভারির জন্য বের হয়েছে",
           DELIVERED: "সফলভাবে ডেলিভারি করা হয়েছে",
           CANCELLED: "বাতিল করা হয়েছে",
         };

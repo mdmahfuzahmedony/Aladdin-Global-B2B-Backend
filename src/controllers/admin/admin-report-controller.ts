@@ -43,6 +43,7 @@ export const getAdminReports = async (
         "PROCESSING",
         "PACKED",
         "SHIPPED",
+        "OUT_FOR_DELIVERY",
         "DELIVERED",
         "CANCELLED",
         "RETURN_REQUESTED",
@@ -120,7 +121,13 @@ export const getAdminReports = async (
         where: {
           createdAt: { gte: startDate, lte: endDate },
           status: {
-            in: ["CONFIRMED", "PROCESSING", "PACKED", "SHIPPED"],
+            in: [
+              "CONFIRMED",
+              "PROCESSING",
+              "PACKED",
+              "SHIPPED",
+              "OUT_FOR_DELIVERY",
+            ],
           },
         },
       }),

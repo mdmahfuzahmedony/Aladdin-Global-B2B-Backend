@@ -31,6 +31,10 @@ async function syncCustomerOrderStatus(
     newStatus = CustomerOrderStatus.DELIVERED;
   } else if (statuses.every((s) => s === CustomerOrderStatus.CANCELLED)) {
     newStatus = CustomerOrderStatus.CANCELLED;
+  } else if (
+    statuses.some((s) => s === CustomerOrderStatus.OUT_FOR_DELIVERY)
+  ) {
+    newStatus = CustomerOrderStatus.OUT_FOR_DELIVERY;
   } else if (statuses.some((s) => s === CustomerOrderStatus.SHIPPED)) {
     newStatus = CustomerOrderStatus.SHIPPED;
   } else if (
@@ -444,7 +448,19 @@ export const updateAdminVendorOrderStatus = async (
         id: vendorOrderId,
       },
       include: {
-        items: true,
+        items: {
+          include: {
+            product: {
+              select: {
+                deliverySettings: {
+                  select: {
+                    scope: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         customerOrder: true,
       },
     });
@@ -465,9 +481,37 @@ export const updateAdminVendorOrderStatus = async (
       PROCESSING: ["PACKED"],
       PACKED: ["SHIPPED"],
       SHIPPED: ["DELIVERED"],
+      OUT_FOR_DELIVERY: ["DELIVERED"],
       DELIVERED: [],
       CANCELLED: [],
     };
+
+    const isUpazilaBasedOrder = order.items.some(
+      (item) =>
+        item.product?.deliverySettings?.scope === "UPAZILA_BASED"
+    );
+    const upazilaTransitions: Record<
+      string,
+      CustomerOrderStatus[]
+    > = {
+      ...transitions,
+      PENDING: [
+        CustomerOrderStatus.CONFIRMED,
+        CustomerOrderStatus.PROCESSING,
+        CustomerOrderStatus.CANCELLED,
+      ],
+      PROCESSING: [
+        CustomerOrderStatus.PACKED,
+        CustomerOrderStatus.OUT_FOR_DELIVERY,
+      ],
+      PACKED: [
+        CustomerOrderStatus.SHIPPED,
+        CustomerOrderStatus.OUT_FOR_DELIVERY,
+      ],
+    };
+    const allowedTransitions = isUpazilaBasedOrder
+      ? upazilaTransitions
+      : transitions;
 
     if (order.status === status) {
       return res.status(400).json({
@@ -477,7 +521,7 @@ export const updateAdminVendorOrderStatus = async (
     }
 
     if (
-      !transitions[order.status]?.includes(
+      !allowedTransitions[order.status]?.includes(
         status as CustomerOrderStatus
       )
     ) {
@@ -528,6 +572,7 @@ export const updateAdminVendorOrderStatus = async (
           PROCESSING: "প্রক্রিয়াধীন রয়েছে",
           PACKED: "প্যাক করা হয়েছে",
           SHIPPED: "ডেলিভারির জন্য পাঠানো হয়েছে",
+          OUT_FOR_DELIVERY: "ডেলিভারির জন্য বের হয়েছে",
           DELIVERED: "সফলভাবে ডেলিভারি হয়েছে",
           CANCELLED: "বাতিল করা হয়েছে",
         };

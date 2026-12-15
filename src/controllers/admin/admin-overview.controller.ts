@@ -372,7 +372,15 @@ export const getAdminOverview = async (req: AuthRequest, res: Response) => {
       const s = String(o.status).toUpperCase();
       if (s === "DELIVERED") {
         statusCounts.completed++;
-      } else if (["PROCESSING", "CONFIRMED", "PACKED", "SHIPPED"].includes(s)) {
+      } else if (
+        [
+          "PROCESSING",
+          "CONFIRMED",
+          "PACKED",
+          "SHIPPED",
+          "OUT_FOR_DELIVERY",
+        ].includes(s)
+      ) {
         statusCounts.processing++;
       } else if (["PENDING", "RETURN_REQUESTED"].includes(s)) {
         statusCounts.pending++;
