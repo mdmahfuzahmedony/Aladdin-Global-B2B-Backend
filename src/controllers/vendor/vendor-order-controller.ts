@@ -68,7 +68,7 @@ type StatusTransitionResult =
   | { order: unknown };
 
 const transitions: Record<string, string[]> = {
-  PENDING: ["CONFIRMED", "CANCELLED"],
+  PENDING: ["CONFIRMED", "DELIVERED", "CANCELLED"],
   CONFIRMED: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["PACKED"],
   PACKED: ["SHIPPED"],
@@ -80,7 +80,7 @@ const transitions: Record<string, string[]> = {
 
 const upazilaTransitions: Record<string, string[]> = {
   ...transitions,
-  PENDING: ["CONFIRMED", "PROCESSING", "CANCELLED"],
+  PENDING: ["CONFIRMED", "PROCESSING", "DELIVERED", "CANCELLED"],
   PROCESSING: ["PACKED", "OUT_FOR_DELIVERY"],
   PACKED: ["SHIPPED", "OUT_FOR_DELIVERY"],
   SHIPPED: ["DELIVERED"],
