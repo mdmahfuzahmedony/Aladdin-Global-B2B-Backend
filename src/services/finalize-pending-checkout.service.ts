@@ -317,6 +317,8 @@ export async function finalizePendingCheckout({
             unitPrice: Prisma.Decimal;
           }
         >();
+        const productDeliveryCharges = new Map<string, Prisma.Decimal>();
+        const vendorFreeDeliveryThresholds = new Map<string, Prisma.Decimal>();
 
         // একই product একাধিক line-এ থাকলেও মোট quantity একত্রে যাচাই।
         const requestedQuantity = new Map<string, number>();
@@ -403,6 +405,16 @@ export async function finalizePendingCheckout({
                     customerSalePrice: true,
                   },
                 },
+                deliveryCharge: true,
+                vendor: {
+                  select: {
+                    settings: {
+                      select: {
+                        freeDeliveryThreshold: true,
+                      },
+                    },
+                  },
+                },
               },
             });
 
@@ -454,7 +466,49 @@ export async function finalizePendingCheckout({
               sku: null,
               unitPrice: currentPrice,
             });
+            productDeliveryCharges.set(
+              product.id,
+              money(product.deliveryCharge.toString()),
+            );
+            vendorFreeDeliveryThresholds.set(
+              product.vendorId,
+              money(
+                product.vendor.settings?.freeDeliveryThreshold?.toString() ??
+                  0,
+              ),
+            );
           }
+        }
+
+        for (const group of data.groups) {
+          let expectedDelivery = new Prisma.Decimal(0);
+          for (const item of group.items) {
+            const unitCharge = productDeliveryCharges.get(item.productId);
+            if (!unitCharge) {
+              throw new Error(
+                `Product ${item.productId}-এর delivery charge যাচাই করা যায়নি।`,
+              );
+            }
+            expectedDelivery = expectedDelivery.plus(
+              unitCharge.mul(item.quantity),
+            );
+          }
+
+          const threshold =
+            vendorFreeDeliveryThresholds.get(group.vendorId) ??
+            new Prisma.Decimal(0);
+          if (
+            threshold.greaterThan(0) &&
+            threshold.lte(money(group.subtotal))
+          ) {
+            expectedDelivery = new Prisma.Decimal(0);
+          }
+
+          assertMoneyEqual(
+            money(group.deliveryCharge),
+            expectedDelivery,
+            `Vendor ${group.vendorId}-এর delivery charge পরিবর্তিত হয়েছে। Checkout আবার করুন।`,
+          );
         }
 
         // Stock কমানোর সময়ও conditional update করা হবে।

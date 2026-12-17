@@ -6,6 +6,7 @@ model Product {
   shortDescription String?
   description      String?
   stockQuantity    Int
+  deliveryCharge   Decimal  @default(0) @db.Decimal(10, 2)
   categoryId       String
   vendorId         String
   brandId          String?

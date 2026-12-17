@@ -53,6 +53,9 @@ export async function createProduct(
       // Home placements
       placements,
 
+      // Fixed delivery charge
+      deliveryCharge,
+
       // Delivery settings
       deliverySettings,
 
@@ -87,6 +90,15 @@ export async function createProduct(
       return res.status(400).json({
         success: false,
         error: "Product SKU is required",
+      });
+    }
+
+    const parsedDeliveryCharge =
+      deliveryCharge === undefined ? 0 : Number(deliveryCharge);
+    if (!Number.isFinite(parsedDeliveryCharge) || parsedDeliveryCharge < 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Delivery charge must be 0 or greater",
       });
     }
 
@@ -493,6 +505,7 @@ export async function createProduct(
                 : null,
 
             stockQuantity: Number(stockQuantity),
+            deliveryCharge: parsedDeliveryCharge,
 
             category: {
               connect: { id: categoryId },
@@ -1557,6 +1570,17 @@ export async function updateProduct(req: AuthRequest, res: Response) {
     }
 
     const data: any = {};
+
+    if (body.deliveryCharge !== undefined) {
+      const parsedDeliveryCharge = Number(body.deliveryCharge);
+      if (!Number.isFinite(parsedDeliveryCharge) || parsedDeliveryCharge < 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Delivery charge must be 0 or greater",
+        });
+      }
+      data.deliveryCharge = parsedDeliveryCharge;
+    }
 
     // Basic product fields
     if (body.title !== undefined) {

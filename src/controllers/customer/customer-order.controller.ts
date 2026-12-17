@@ -471,7 +471,7 @@ export async function createCodOrder(
       });
     }
 
-    const { shipping, deliverySelections = [], couponCode } = req.body ?? {};
+    const { shipping, couponCode } = req.body ?? {};
 
     if (
       !shipping ||
@@ -498,13 +498,6 @@ export async function createCodOrder(
             product: {
               include: {
                 pricing: true,
-                deliverySettings: {
-                  include: {
-                    rates: {
-                      orderBy: { minDistanceKm: "asc" },
-                    },
-                  },
-                },
                 vendor: {
                   include: {
                     settings: true,
@@ -522,23 +515,6 @@ export async function createCodOrder(
         success: false,
         message: "কার্ট খালি।",
       });
-    }
-
-    const selections = new Map<string, number>();
-
-    if (Array.isArray(deliverySelections)) {
-      for (const selection of deliverySelections) {
-        if (
-          selection &&
-          typeof selection.vendorId === "string" &&
-          selection.selectedRateMinDistanceKm !== undefined
-        ) {
-          selections.set(
-            selection.vendorId,
-            Number(selection.selectedRateMinDistanceKm)
-          );
-        }
-      }
     }
 
     const groups = new Map<
@@ -627,39 +603,15 @@ export async function createCodOrder(
       for (const item of vendorItems) {
         if (!item) continue;
         const product = item.product;
-        const delivery = product.deliverySettings;
-
-        if (!delivery) {
+        const unitDeliveryCharge = Number(product.deliveryCharge);
+        if (!Number.isFinite(unitDeliveryCharge) || unitDeliveryCharge < 0) {
           return res.status(400).json({
             success: false,
-            message: `“${product.title}” এর delivery settings পাওয়া যায়নি।`,
+            message: `“${product.title}” এর delivery charge সঠিক নয়।`,
           });
         }
 
-        let fee = 0;
-
-        if (delivery.scope === "NATIONWIDE") {
-          const nationwideCharge = Number(delivery.nationwideCharge ?? 0);
-          fee = nationwideCharge * item.quantity;
-        } else if (delivery.scope === "UPAZILA_BASED") {
-          const slab = selections.get(vendorId);
-          const rate = delivery.rates.find(
-            (r) => Number(r.minDistanceKm) === slab
-          );
-
-          if (!rate) {
-            return res.status(400).json({
-              success: false,
-              message: `${firstProduct?.vendor?.storeName ?? "Vendor"}-এর delivery slab নির্বাচন করুন।`,
-            });
-          }
-
-          const weight = Number(delivery.weightKg ?? 1) * item.quantity;
-          const firstKg = Number(rate.firstKgCharge);
-          const additionalKg = Math.max(0, Math.ceil(weight) - 1);
-
-          fee = firstKg + additionalKg * Number(rate.additionalKgCharge);
-        }
+        const fee = unitDeliveryCharge * item.quantity;
 
         group.deliveryCharge = Number((group.deliveryCharge + fee).toFixed(2));
       }

@@ -17,7 +17,7 @@ export async function createPendingCheckout(
       });
     }
 
-    const { shipping, deliverySelections = [], couponCode } = req.body ?? {};
+    const { shipping, couponCode } = req.body ?? {};
 
     if (
       !shipping ||
@@ -36,13 +36,6 @@ export async function createPendingCheckout(
       });
     }
 
-    if (!Array.isArray(deliverySelections)) {
-      return res.status(400).json({
-        success: false,
-        message: "Delivery selection সঠিক নয়।",
-      });
-    }
-
     const cart = await prisma.cart.findUnique({
       where: { userId: customerId },
       include: {
@@ -51,13 +44,6 @@ export async function createPendingCheckout(
             product: {
               include: {
                 pricing: true,
-                deliverySettings: {
-                  include: {
-                    rates: {
-                      orderBy: { minDistanceKm: "asc" },
-                    },
-                  },
-                },
                 vendor: {
                   include: {
                     settings: true,
@@ -75,29 +61,6 @@ export async function createPendingCheckout(
         success: false,
         message: "কার্ট খালি।",
       });
-    }
-
-    const selections = new Map<string, number>();
-
-    for (const selection of deliverySelections) {
-      if (
-        !selection ||
-        typeof selection.vendorId !== "string" ||
-        selection.selectedRateMinDistanceKm === undefined
-      ) {
-        continue;
-      }
-
-      const slab = Number(selection.selectedRateMinDistanceKm);
-
-      if (!Number.isFinite(slab) || slab < 0) {
-        return res.status(400).json({
-          success: false,
-          message: "Delivery slab সঠিক নয়।",
-        });
-      }
-
-      selections.set(selection.vendorId, slab);
     }
 
     const groups = new Map<
@@ -223,43 +186,15 @@ export async function createPendingCheckout(
         const product = vendorItems.find(
           (p) => p.id === item.productId
         )!;
-        const delivery = product.deliverySettings;
-
-        if (!delivery) {
+        const feePerUnit = Number(product.deliveryCharge);
+        if (!Number.isFinite(feePerUnit) || feePerUnit < 0) {
           return res.status(400).json({
             success: false,
-            message: `“${product.title}” এর delivery settings নেই।`,
+            message: `“${product.title}” এর delivery charge সঠিক নয়।`,
           });
         }
 
-        let fee = 0;
-
-        if (delivery.scope === "NATIONWIDE") {
-          fee = Number(delivery.nationwideCharge) * item.quantity;
-        } else if (delivery.scope === "UPAZILA_BASED") {
-          const slab = selections.get(vendorId);
-          const rate = delivery.rates.find(
-            (r) => Number(r.minDistanceKm) === slab
-          );
-
-          if (!rate) {
-            return res.status(400).json({
-              success: false,
-              message: `${firstProduct.vendor.storeName}-এর delivery slab নির্বাচন করুন।`,
-            });
-          }
-
-          const weight = Number(delivery.weightKg ?? 1) * item.quantity;
-          const firstKg = Number(rate.firstKgCharge);
-          const additionalKg = Math.max(0, Math.ceil(weight) - 1);
-
-          fee = firstKg + additionalKg * Number(rate.additionalKgCharge);
-        } else {
-          return res.status(400).json({
-            success: false,
-            message: `“${product.title}” এর delivery scope সঠিক নয়।`,
-          });
-        }
+        const fee = feePerUnit * item.quantity;
 
         if (!Number.isFinite(fee) || fee < 0) {
           return res.status(400).json({
@@ -356,7 +291,6 @@ export async function createPendingCheckout(
         address: shipping.address.trim(),
         note: typeof shipping.note === "string" ? shipping.note.trim() : "",
       },
-      deliverySelections,
       coupon: appliedCouponInfo,
       discount: discountAmount,
       groups: [...groups.entries()].map(([vendorId, group]) => ({
