@@ -25,6 +25,7 @@ model Product {
   category Category @relation(fields: [categoryId], references: [id])
   vendor   Vendor   @relation(fields: [vendorId], references: [id])
 
+  // পুরোনো Delivery relation আপাতত রাখা হলো
   deliverySettings   ProductDelivery?
   pricing            ProductPricing?
   reviews            ProductReview[]
@@ -34,7 +35,6 @@ model Product {
   wishlistItems      WishlistItem[]
 
   vendorOrderItems VendorOrderItem[] @relation("VendorOrderProduct")
-
   customerOrderItems CustomerOrderItem[]
 
   coupon ProductCoupon?

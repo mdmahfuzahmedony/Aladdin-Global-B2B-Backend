@@ -1,0 +1,2 @@
+ALTER TABLE "CustomerOrderItem"
+ADD COLUMN "deliveryCharge" DECIMAL(12,2) NOT NULL DEFAULT 0;

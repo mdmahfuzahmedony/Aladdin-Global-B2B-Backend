@@ -9,6 +9,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { prisma } from "../config/prisma";
+import { getProductDeliveryCharge } from "../utils/deliveryCharge";
 
 type FinalizePendingCheckoutInput = {
   checkoutId: string;
@@ -315,10 +316,9 @@ export async function finalizePendingCheckout({
             image: string | null;
             sku: string | null;
             unitPrice: Prisma.Decimal;
+            deliveryCharge: Prisma.Decimal;
           }
         >();
-        const productDeliveryCharges = new Map<string, Prisma.Decimal>();
-        const vendorFreeDeliveryThresholds = new Map<string, Prisma.Decimal>();
 
         // একই product একাধিক line-এ থাকলেও মোট quantity একত্রে যাচাই।
         const requestedQuantity = new Map<string, number>();
@@ -399,20 +399,11 @@ export async function finalizePendingCheckout({
                 vendorId: true,
                 stockQuantity: true,
                 images: true,
+                deliveryCharge: true,
                 pricing: {
                   select: {
                     customerRegularPrice: true,
                     customerSalePrice: true,
-                  },
-                },
-                deliveryCharge: true,
-                vendor: {
-                  select: {
-                    settings: {
-                      select: {
-                        freeDeliveryThreshold: true,
-                      },
-                    },
                   },
                 },
               },
@@ -452,6 +443,11 @@ export async function finalizePendingCheckout({
               salePrice && salePrice.greaterThan(0)
                 ? salePrice
                 : regularPrice;
+            const currentDeliveryCharge = new Prisma.Decimal(
+              getProductDeliveryCharge(
+                product.deliveryCharge.toNumber(),
+              ).toFixed(2),
+            );
 
             assertMoneyEqual(
               money(item.unitPrice),
@@ -465,43 +461,21 @@ export async function finalizePendingCheckout({
               image: product.images?.[0] ?? null,
               sku: null,
               unitPrice: currentPrice,
+              deliveryCharge: currentDeliveryCharge,
             });
-            productDeliveryCharges.set(
-              product.id,
-              money(product.deliveryCharge.toString()),
-            );
-            vendorFreeDeliveryThresholds.set(
-              product.vendorId,
-              money(
-                product.vendor.settings?.freeDeliveryThreshold?.toString() ??
-                  0,
-              ),
-            );
           }
         }
 
         for (const group of data.groups) {
           let expectedDelivery = new Prisma.Decimal(0);
           for (const item of group.items) {
-            const unitCharge = productDeliveryCharges.get(item.productId);
-            if (!unitCharge) {
+            const snapshot = productSnapshots.get(item.productId);
+            if (!snapshot) {
               throw new Error(
                 `Product ${item.productId}-এর delivery charge যাচাই করা যায়নি।`,
               );
             }
-            expectedDelivery = expectedDelivery.plus(
-              unitCharge.mul(item.quantity),
-            );
-          }
-
-          const threshold =
-            vendorFreeDeliveryThresholds.get(group.vendorId) ??
-            new Prisma.Decimal(0);
-          if (
-            threshold.greaterThan(0) &&
-            threshold.lte(money(group.subtotal))
-          ) {
-            expectedDelivery = new Prisma.Decimal(0);
+            expectedDelivery = expectedDelivery.plus(snapshot.deliveryCharge);
           }
 
           assertMoneyEqual(
@@ -561,6 +535,8 @@ export async function finalizePendingCheckout({
                   quantity: item.quantity,
                   unitPrice: money(item.unitPrice),
                   totalPrice: money(item.totalPrice),
+                  deliveryCharge:
+                    productSnapshots.get(item.productId)!.deliveryCharge,
                 })),
               ),
             },

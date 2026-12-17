@@ -64,6 +64,8 @@ model CustomerOrderItem {
 
   vendor Vendor @relation(fields: [vendorId], references: [id])
 
+  deliveryCharge Decimal @default(0) @db.Decimal(12, 2)
+
   @@index([customerOrderId])
   @@index([productId])
   @@index([vendorId])

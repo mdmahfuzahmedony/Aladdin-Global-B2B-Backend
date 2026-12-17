@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
+import { getProductDeliveryCharge } from "../../utils/deliveryCharge";
 import { createNotification, notifyAdmins } from "../../services/notification-service";
 
 // ======================================================
@@ -532,6 +533,7 @@ export async function createCodOrder(
           quantity: number;
           unitPrice: number;
           totalPrice: number;
+          deliveryCharge: number;
         }>;
       }
     >();
@@ -569,7 +571,17 @@ export async function createCodOrder(
           ? Number(salePrice)
           : regularPrice;
 
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        return res.status(400).json({
+          success: false,
+          message: `“${product.title}” এর price সঠিক নয়।`,
+        });
+      }
+
       const totalPrice = Number((unitPrice * quantity).toFixed(2));
+      const itemDeliveryCharge = getProductDeliveryCharge(
+        Number(product.deliveryCharge)
+      );
       const vendorId = vendor.id;
 
       let group = groups.get(vendorId);
@@ -580,6 +592,9 @@ export async function createCodOrder(
       }
 
       group.subtotal = Number((group.subtotal + totalPrice).toFixed(2));
+      group.deliveryCharge = Number(
+        (group.deliveryCharge + itemDeliveryCharge).toFixed(2)
+      );
       group.items.push({
         productId: product.id,
         title: product.title,
@@ -589,37 +604,8 @@ export async function createCodOrder(
         quantity,
         unitPrice,
         totalPrice,
+        deliveryCharge: itemDeliveryCharge,
       });
-    }
-
-    for (const [vendorId, group] of groups) {
-      const vendorItems = group.items.map((item) =>
-        cart.items.find((cartItem) => cartItem.product.id === item.productId)
-      );
-
-      const firstProduct = vendorItems[0]?.product;
-      const settings = firstProduct?.vendor?.settings;
-
-      for (const item of vendorItems) {
-        if (!item) continue;
-        const product = item.product;
-        const unitDeliveryCharge = Number(product.deliveryCharge);
-        if (!Number.isFinite(unitDeliveryCharge) || unitDeliveryCharge < 0) {
-          return res.status(400).json({
-            success: false,
-            message: `“${product.title}” এর delivery charge সঠিক নয়।`,
-          });
-        }
-
-        const fee = unitDeliveryCharge * item.quantity;
-
-        group.deliveryCharge = Number((group.deliveryCharge + fee).toFixed(2));
-      }
-
-      const threshold = Number(settings?.freeDeliveryThreshold ?? 0);
-      if (threshold > 0 && group.subtotal >= threshold) {
-        group.deliveryCharge = 0;
-      }
     }
 
     const subtotal = Number(
@@ -693,25 +679,19 @@ export async function createCodOrder(
           shippingArea: typeof shipping.area === "string" ? shipping.area.trim() : null,
           shippingAddress: shipping.address.trim(),
           items: {
-            create: cart.items.map((cartItem) => {
-              const product = cartItem.product;
-              const salePrice = product.pricing?.customerSalePrice;
-              const regularPrice = Number(product.pricing?.customerRegularPrice ?? 0);
-              const unitPrice =
-                salePrice != null && Number(salePrice) > 0
-                  ? Number(salePrice)
-                  : regularPrice;
-              const itemTotal = unitPrice * cartItem.quantity;
-
-              return {
-                productId: product.id,
-                vendorId: product.vendorId,
-                productTitle: product.title,
-                quantity: cartItem.quantity,
-                unitPrice: new Prisma.Decimal(unitPrice.toFixed(2)),
-                totalPrice: new Prisma.Decimal(itemTotal.toFixed(2)),
-              };
-            }),
+            create: [...groups.values()].flatMap((group) =>
+              group.items.map((item) => ({
+                productId: item.productId,
+                vendorId: item.vendorId,
+                productTitle: item.title,
+                quantity: item.quantity,
+                unitPrice: new Prisma.Decimal(item.unitPrice.toFixed(2)),
+                totalPrice: new Prisma.Decimal(item.totalPrice.toFixed(2)),
+                deliveryCharge: new Prisma.Decimal(
+                  item.deliveryCharge.toFixed(2)
+                ),
+              }))
+            ),
           },
         },
       });

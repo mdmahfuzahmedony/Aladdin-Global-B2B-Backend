@@ -2,6 +2,7 @@ import { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
+import { getProductDeliveryCharge } from "../../utils/deliveryCharge";
 
 export async function createPendingCheckout(
   req: AuthRequest,
@@ -75,6 +76,7 @@ export async function createPendingCheckout(
           quantity: number;
           unitPrice: number;
           totalPrice: number;
+          deliveryCharge: number;
         }>;
       }
     >();
@@ -134,6 +136,9 @@ export async function createPendingCheckout(
       }
 
       const totalPrice = Number((unitPrice * quantity).toFixed(2));
+      const itemDeliveryCharge = getProductDeliveryCharge(
+        Number(product.deliveryCharge)
+      );
       const vendorId = vendor.id;
 
       let group = groups.get(vendorId);
@@ -146,6 +151,9 @@ export async function createPendingCheckout(
       group.subtotal = Number(
         (group.subtotal + totalPrice).toFixed(2)
       );
+      group.deliveryCharge = Number(
+        (group.deliveryCharge + itemDeliveryCharge).toFixed(2)
+      );
 
       group.items.push({
         productId: product.id,
@@ -154,6 +162,7 @@ export async function createPendingCheckout(
         quantity,
         unitPrice,
         totalPrice,
+        deliveryCharge: itemDeliveryCharge,
       });
     }
 
@@ -182,37 +191,6 @@ export async function createPendingCheckout(
         });
       }
 
-      for (const item of group.items) {
-        const product = vendorItems.find(
-          (p) => p.id === item.productId
-        )!;
-        const feePerUnit = Number(product.deliveryCharge);
-        if (!Number.isFinite(feePerUnit) || feePerUnit < 0) {
-          return res.status(400).json({
-            success: false,
-            message: `“${product.title}” এর delivery charge সঠিক নয়।`,
-          });
-        }
-
-        const fee = feePerUnit * item.quantity;
-
-        if (!Number.isFinite(fee) || fee < 0) {
-          return res.status(400).json({
-            success: false,
-            message: `“${product.title}” এর delivery charge সঠিক নয়।`,
-          });
-        }
-
-        group.deliveryCharge = Number(
-          (group.deliveryCharge + fee).toFixed(2)
-        );
-      }
-
-      const threshold = Number(settings?.freeDeliveryThreshold ?? 0);
-
-      if (threshold > 0 && group.subtotal >= threshold) {
-        group.deliveryCharge = 0;
-      }
     }
 
     const subtotal = Number(
