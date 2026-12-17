@@ -8,7 +8,7 @@ import {
 } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
-import { getProductDeliveryCharge } from "../../utils/deliveryCharge";
+import { calculateProductDeliveryCharge } from "../../utils/deliveryCharge";
 import { createNotification, notifyAdmins } from "../../services/notification-service";
 
 // ======================================================
@@ -579,9 +579,7 @@ export async function createCodOrder(
       }
 
       const totalPrice = Number((unitPrice * quantity).toFixed(2));
-      const itemDeliveryCharge = getProductDeliveryCharge(
-        Number(product.deliveryCharge)
-      );
+      const itemDeliveryCharge = calculateProductDeliveryCharge(unitPrice);
       const vendorId = vendor.id;
 
       let group = groups.get(vendorId);

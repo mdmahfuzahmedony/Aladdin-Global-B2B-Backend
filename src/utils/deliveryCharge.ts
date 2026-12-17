@@ -1,9 +1,11 @@
-export function getProductDeliveryCharge(deliveryCharge: number): number {
-  if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0) {
+export function calculateProductDeliveryCharge(price: number): number {
+  if (!Number.isFinite(price) || price < 0) {
     throw new RangeError(
-      "Product delivery charge must be a finite non-negative amount."
+      "Product price must be a finite non-negative amount."
     );
   }
 
-  return Number(deliveryCharge.toFixed(2));
+  if (price < 500) return 20;
+  if (price < 1000) return 25;
+  return 30;
 }

@@ -2,7 +2,7 @@ import { Response } from "express";
 import { Prisma } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
-import { getProductDeliveryCharge } from "../../utils/deliveryCharge";
+import { calculateProductDeliveryCharge } from "../../utils/deliveryCharge";
 
 export async function createPendingCheckout(
   req: AuthRequest,
@@ -136,9 +136,7 @@ export async function createPendingCheckout(
       }
 
       const totalPrice = Number((unitPrice * quantity).toFixed(2));
-      const itemDeliveryCharge = getProductDeliveryCharge(
-        Number(product.deliveryCharge)
-      );
+      const itemDeliveryCharge = calculateProductDeliveryCharge(unitPrice);
       const vendorId = vendor.id;
 
       let group = groups.get(vendorId);

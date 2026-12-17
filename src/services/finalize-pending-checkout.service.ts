@@ -9,7 +9,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { prisma } from "../config/prisma";
-import { getProductDeliveryCharge } from "../utils/deliveryCharge";
+import { calculateProductDeliveryCharge } from "../utils/deliveryCharge";
 
 type FinalizePendingCheckoutInput = {
   checkoutId: string;
@@ -399,7 +399,6 @@ export async function finalizePendingCheckout({
                 vendorId: true,
                 stockQuantity: true,
                 images: true,
-                deliveryCharge: true,
                 pricing: {
                   select: {
                     customerRegularPrice: true,
@@ -444,9 +443,7 @@ export async function finalizePendingCheckout({
                 ? salePrice
                 : regularPrice;
             const currentDeliveryCharge = new Prisma.Decimal(
-              getProductDeliveryCharge(
-                product.deliveryCharge.toNumber(),
-              ).toFixed(2),
+              calculateProductDeliveryCharge(currentPrice.toNumber()).toFixed(2),
             );
 
             assertMoneyEqual(
