@@ -273,96 +273,111 @@ export async function createProduct(
           rates: [],
         };
       } else {
-        if (
-          weightKg === undefined ||
-          weightKg === null ||
-          weightKg === "" ||
-          !Number.isFinite(Number(weightKg)) ||
-          Number(weightKg) <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            error: "Product weight must be greater than 0",
-          });
-        }
+        const hasNoLocalRateConfig =
+          (weightKg === undefined ||
+            weightKg === null ||
+            weightKg === "") &&
+          (rates === undefined ||
+            (Array.isArray(rates) && rates.length === 0));
 
-        if (!Array.isArray(rates) || rates.length === 0) {
-          return res.status(400).json({
-            success: false,
-            error: "At least one delivery rate is required",
-          });
-        }
-
-        const parsedRates: DeliveryRateInput[] = [];
-
-        for (const rate of rates) {
-          if (
-            !rate ||
-            typeof rate !== "object" ||
-            Array.isArray(rate)
-          ) {
-            return res.status(400).json({
-              success: false,
-              error: "Invalid delivery rate",
-            });
-          }
-
-          const parsedRate: DeliveryRateInput = {
-            minDistanceKm: Number(rate.minDistanceKm),
-            maxDistanceKm: Number(rate.maxDistanceKm),
-            firstKgCharge: Number(rate.firstKgCharge),
-            additionalKgCharge: Number(rate.additionalKgCharge),
+        if (hasNoLocalRateConfig) {
+          deliveryData = {
+            scope: "UPAZILA_BASED",
+            weightKg: null,
+            rates: [],
           };
-
+        } else {
           if (
-            !Number.isInteger(parsedRate.minDistanceKm) ||
-            !Number.isInteger(parsedRate.maxDistanceKm) ||
-            parsedRate.minDistanceKm < 0 ||
-            parsedRate.maxDistanceKm <= parsedRate.minDistanceKm
+            weightKg === undefined ||
+            weightKg === null ||
+            weightKg === "" ||
+            !Number.isFinite(Number(weightKg)) ||
+            Number(weightKg) <= 0
           ) {
             return res.status(400).json({
               success: false,
-              error: "Invalid delivery distance range",
+              error: "Product weight must be greater than 0",
             });
           }
 
-          if (
-            !Number.isFinite(parsedRate.firstKgCharge) ||
-            !Number.isFinite(parsedRate.additionalKgCharge) ||
-            parsedRate.firstKgCharge < 0 ||
-            parsedRate.additionalKgCharge < 0
-          ) {
+          if (!Array.isArray(rates) || rates.length === 0) {
             return res.status(400).json({
               success: false,
-              error: "Invalid delivery charges",
+              error: "At least one delivery rate is required",
             });
           }
 
-          parsedRates.push(parsedRate);
+          const parsedRates: DeliveryRateInput[] = [];
+
+          for (const rate of rates) {
+            if (
+              !rate ||
+              typeof rate !== "object" ||
+              Array.isArray(rate)
+            ) {
+              return res.status(400).json({
+                success: false,
+                error: "Invalid delivery rate",
+              });
+            }
+
+            const parsedRate: DeliveryRateInput = {
+              minDistanceKm: Number(rate.minDistanceKm),
+              maxDistanceKm: Number(rate.maxDistanceKm),
+              firstKgCharge: Number(rate.firstKgCharge),
+              additionalKgCharge: Number(rate.additionalKgCharge),
+            };
+
+            if (
+              !Number.isInteger(parsedRate.minDistanceKm) ||
+              !Number.isInteger(parsedRate.maxDistanceKm) ||
+              parsedRate.minDistanceKm < 0 ||
+              parsedRate.maxDistanceKm <= parsedRate.minDistanceKm
+            ) {
+              return res.status(400).json({
+                success: false,
+                error: "Invalid delivery distance range",
+              });
+            }
+
+            if (
+              !Number.isFinite(parsedRate.firstKgCharge) ||
+              !Number.isFinite(parsedRate.additionalKgCharge) ||
+              parsedRate.firstKgCharge < 0 ||
+              parsedRate.additionalKgCharge < 0
+            ) {
+              return res.status(400).json({
+                success: false,
+                error: "Invalid delivery charges",
+              });
+            }
+
+            parsedRates.push(parsedRate);
+          }
+
+          parsedRates.sort(
+            (a, b) => a.minDistanceKm - b.minDistanceKm
+          );
+
+          for (let i = 1; i < parsedRates.length; i++) {
+            if (
+              parsedRates[i].minDistanceKm !==
+              parsedRates[i - 1].maxDistanceKm
+            ) {
+              return res.status(400).json({
+                success: false,
+                error:
+                  "Delivery distance ranges must be continuous and non-overlapping",
+              });
+            }
+          }
+
+          deliveryData = {
+            scope: "UPAZILA_BASED",
+            weightKg: Number(weightKg),
+            rates: parsedRates,
+          };
         }
-
-        parsedRates.sort(
-          (a, b) => a.minDistanceKm - b.minDistanceKm
-        );
-
-        for (let i = 1; i < parsedRates.length; i++) {
-          if (
-            parsedRates[i].minDistanceKm !==
-            parsedRates[i - 1].maxDistanceKm
-          ) {
-            return res.status(400).json({
-              success: false,
-              error:
-                "Delivery distance ranges must be continuous and non-overlapping",
-            });
-          }
-        }
-
-        deliveryData = {
-          scope: "UPAZILA_BASED",
-          weightKg: Number(weightKg),
-          rates: parsedRates,
-        };
       }
     }
 
@@ -1871,62 +1886,77 @@ export async function updateProduct(req: AuthRequest, res: Response) {
           rates: [],
         };
       } else {
-        if (
-          d.weightKg === undefined ||
-          d.weightKg === null ||
-          d.weightKg === "" ||
-          !Number.isFinite(Number(d.weightKg)) ||
-          Number(d.weightKg) <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            error: "Product weight must be greater than 0",
-          });
-        }
+        const hasNoLocalRateConfig =
+          (d.weightKg === undefined ||
+            d.weightKg === null ||
+            d.weightKg === "") &&
+          (d.rates === undefined ||
+            (Array.isArray(d.rates) && d.rates.length === 0));
 
-        if (!Array.isArray(d.rates) || d.rates.length === 0) {
-          return res.status(400).json({
-            success: false,
-            error: "At least one delivery rate is required",
-          });
-        }
-
-        const rates = d.rates
-          .map((r: any) => ({
-            minDistanceKm: Number(r?.minDistanceKm),
-            maxDistanceKm: Number(r?.maxDistanceKm),
-            firstKgCharge: Number(r?.firstKgCharge),
-            additionalKgCharge: Number(r?.additionalKgCharge),
-          }))
-          .sort((a: any, b: any) => a.minDistanceKm - b.minDistanceKm);
-
-        for (let i = 0; i < rates.length; i++) {
-          const r = rates[i];
-
+        if (hasNoLocalRateConfig) {
+          deliveryAction = {
+            scope: "UPAZILA_BASED",
+            weightKg: null,
+            rates: [],
+          };
+        } else {
           if (
-            !Number.isInteger(r.minDistanceKm) ||
-            !Number.isInteger(r.maxDistanceKm) ||
-            r.minDistanceKm < 0 ||
-            r.maxDistanceKm <= r.minDistanceKm ||
-            !Number.isFinite(r.firstKgCharge) ||
-            !Number.isFinite(r.additionalKgCharge) ||
-            r.firstKgCharge < 0 ||
-            r.additionalKgCharge < 0 ||
-            (i > 0 &&
-              r.minDistanceKm !== rates[i - 1].maxDistanceKm)
+            d.weightKg === undefined ||
+            d.weightKg === null ||
+            d.weightKg === "" ||
+            !Number.isFinite(Number(d.weightKg)) ||
+            Number(d.weightKg) <= 0
           ) {
             return res.status(400).json({
               success: false,
-              error: "Invalid or discontinuous delivery distance rates",
+              error: "Product weight must be greater than 0",
             });
           }
-        }
 
-        deliveryAction = {
-          scope: "UPAZILA_BASED",
-          weightKg: Number(d.weightKg),
-          rates,
-        };
+          if (!Array.isArray(d.rates) || d.rates.length === 0) {
+            return res.status(400).json({
+              success: false,
+              error: "At least one delivery rate is required",
+            });
+          }
+
+          const rates = d.rates
+            .map((r: any) => ({
+              minDistanceKm: Number(r?.minDistanceKm),
+              maxDistanceKm: Number(r?.maxDistanceKm),
+              firstKgCharge: Number(r?.firstKgCharge),
+              additionalKgCharge: Number(r?.additionalKgCharge),
+            }))
+            .sort((a: any, b: any) => a.minDistanceKm - b.minDistanceKm);
+
+          for (let i = 0; i < rates.length; i++) {
+            const r = rates[i];
+
+            if (
+              !Number.isInteger(r.minDistanceKm) ||
+              !Number.isInteger(r.maxDistanceKm) ||
+              r.minDistanceKm < 0 ||
+              r.maxDistanceKm <= r.minDistanceKm ||
+              !Number.isFinite(r.firstKgCharge) ||
+              !Number.isFinite(r.additionalKgCharge) ||
+              r.firstKgCharge < 0 ||
+              r.additionalKgCharge < 0 ||
+              (i > 0 &&
+                r.minDistanceKm !== rates[i - 1].maxDistanceKm)
+            ) {
+              return res.status(400).json({
+                success: false,
+                error: "Invalid or discontinuous delivery distance rates",
+              });
+            }
+          }
+
+          deliveryAction = {
+            scope: "UPAZILA_BASED",
+            weightKg: Number(d.weightKg),
+            rates,
+          };
+        }
       }
     }
 

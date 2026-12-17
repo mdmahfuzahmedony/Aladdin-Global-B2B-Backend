@@ -8,7 +8,10 @@ import {
 } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
-import { calculateProductDeliveryCharge } from "../../utils/deliveryCharge";
+import {
+  allocateDeliveryCharge,
+  calculateDeliveryCharge,
+} from "../../utils/deliveryCharge";
 import { createNotification, notifyAdmins } from "../../services/notification-service";
 
 // ======================================================
@@ -579,7 +582,6 @@ export async function createCodOrder(
       }
 
       const totalPrice = Number((unitPrice * quantity).toFixed(2));
-      const itemDeliveryCharge = calculateProductDeliveryCharge(unitPrice);
       const vendorId = vendor.id;
 
       let group = groups.get(vendorId);
@@ -590,9 +592,6 @@ export async function createCodOrder(
       }
 
       group.subtotal = Number((group.subtotal + totalPrice).toFixed(2));
-      group.deliveryCharge = Number(
-        (group.deliveryCharge + itemDeliveryCharge).toFixed(2)
-      );
       group.items.push({
         productId: product.id,
         title: product.title,
@@ -602,21 +601,33 @@ export async function createCodOrder(
         quantity,
         unitPrice,
         totalPrice,
-        deliveryCharge: itemDeliveryCharge,
+        deliveryCharge: 0,
       });
     }
 
+    const groupList = [...groups.values()];
     const subtotal = Number(
-      [...groups.values()]
+      groupList
         .reduce((sum, group) => sum + group.subtotal, 0)
         .toFixed(2)
     );
 
-    const deliveryCharge = Number(
-      [...groups.values()]
-        .reduce((sum, group) => sum + group.deliveryCharge, 0)
-        .toFixed(2)
+    const deliveryCharge = calculateDeliveryCharge(subtotal);
+    const groupCharges = allocateDeliveryCharge(
+      deliveryCharge,
+      groupList.map((group) => group.subtotal),
     );
+
+    groupList.forEach((group, groupIndex) => {
+      group.deliveryCharge = groupCharges[groupIndex];
+      const itemCharges = allocateDeliveryCharge(
+        group.deliveryCharge,
+        group.items.map((item) => item.totalPrice),
+      );
+      group.items.forEach((item, itemIndex) => {
+        item.deliveryCharge = itemCharges[itemIndex];
+      });
+    });
 
     let discountAmount = 0;
     let couponProductId: string | null = null;
