@@ -81,6 +81,7 @@ const allowedOrigins = new Set([
   ...envOrigins,
   "https://aladdinglobalb2b.com",
   "https://www.aladdinglobalb2b.com",
+  "https://admin.aladdinglobalb2b.com",
   "http://localhost:3000",
   "http://127.0.0.1:3000",
 ]);
