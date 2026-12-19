@@ -9,7 +9,7 @@ export type DeliveryTimeSlot =
 
 type DhakaDateTime = {
   date: string;
-  minutes: number;
+  seconds: number;
 };
 
 function getDhakaDateTime(now: Date): DhakaDateTime {
@@ -20,6 +20,7 @@ function getDhakaDateTime(now: Date): DhakaDateTime {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     hourCycle: "h23",
   }).formatToParts(now);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
@@ -28,7 +29,10 @@ function getDhakaDateTime(now: Date): DhakaDateTime {
 
   return {
     date: `${part("year")}-${part("month")}-${part("day")}`,
-    minutes: hour * 60 + Number(part("minute")),
+    seconds:
+      hour * 3600 +
+      Number(part("minute")) * 60 +
+      Number(part("second")),
   };
 }
 
@@ -78,16 +82,16 @@ export function validateDeliverySchedule(
   if (
     deliveryDate === dhakaNow.date &&
     selectedSlot &&
-    selectedSlot.startMinutes - dhakaNow.minutes < 60
+    selectedSlot.startMinutes * 60 - dhakaNow.seconds < 3600
   ) {
     return "নির্বাচিত time slot শুরুর অন্তত ১ ঘণ্টা আগে order করতে হবে।";
   }
 
-  const earliestDate = shiftDate(dhakaNow.date, 5);
-  const latestDate = shiftDate(dhakaNow.date, 9);
+  const earliestDate = dhakaNow.date;
+  const latestDate = shiftDate(dhakaNow.date, 5);
 
   if (deliveryDate < earliestDate || deliveryDate > latestDate) {
-    return "আজ থেকে ৫ দিন পরের তারিখ থেকে পরের ৫ দিনের মধ্যে delivery date নির্বাচন করুন।";
+    return "আজ থেকে পরবর্তী ৫ দিনের মধ্যে delivery date নির্বাচন করুন।";
   }
 
   return null;
