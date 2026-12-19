@@ -22,6 +22,8 @@ model VendorOrder {
   shippingDivision String?
   shippingDistrict String?
   shippingUpazila  String?
+  deliveryDate     DateTime? @db.Date
+  deliveryTimeSlot String?
 
   note            String?
   createdAt       DateTime         @default(now())

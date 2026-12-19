@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { AuthRequest } from "../../middleware/auth-middleware";
 import { prisma } from "../../config/prisma";
+import { validateDeliverySchedule } from "../../utils/deliverySchedule";
 import {
   allocateDeliveryCharge,
   calculateDeliveryCharge,
@@ -494,6 +495,18 @@ export async function createCodOrder(
       });
     }
 
+    const scheduleError = validateDeliverySchedule(
+      shipping.deliveryDate,
+      shipping.deliveryTimeSlot,
+    );
+
+    if (scheduleError) {
+      return res.status(400).json({
+        success: false,
+        message: scheduleError,
+      });
+    }
+
     const cart = await prisma.cart.findUnique({
       where: { userId: customerId },
       include: {
@@ -687,6 +700,8 @@ export async function createCodOrder(
           shippingUpazila: shipping.upazila.trim(),
           shippingArea: typeof shipping.area === "string" ? shipping.area.trim() : null,
           shippingAddress: shipping.address.trim(),
+          deliveryDate: new Date(`${shipping.deliveryDate}T00:00:00.000Z`),
+          deliveryTimeSlot: shipping.deliveryTimeSlot,
           items: {
             create: [...groups.values()].flatMap((group) =>
               group.items.map((item) => ({
@@ -733,6 +748,8 @@ export async function createCodOrder(
             shippingDistrict: shipping.district.trim(),
             shippingUpazila: shipping.upazila.trim(),
             shippingAddress: shipping.address.trim(),
+            deliveryDate: new Date(`${shipping.deliveryDate}T00:00:00.000Z`),
+            deliveryTimeSlot: shipping.deliveryTimeSlot,
             note: [
               typeof shipping.note === "string" ? shipping.note.trim() : null,
               isCouponVendor && typeof couponCode === "string" && couponCode.trim()

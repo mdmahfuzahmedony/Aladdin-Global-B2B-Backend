@@ -28,6 +28,8 @@ model CustomerOrder {
   shippingUpazila  String
   shippingArea     String?
   shippingAddress  String
+  deliveryDate     DateTime? @db.Date
+  deliveryTimeSlot String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

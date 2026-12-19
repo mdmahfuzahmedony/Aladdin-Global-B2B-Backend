@@ -13,6 +13,11 @@ import {
   allocateDeliveryCharge,
   calculateDeliveryCharge,
 } from "../utils/deliveryCharge";
+import {
+  isDeliveryTimeSlot,
+  isValidCalendarDate,
+  type DeliveryTimeSlot,
+} from "../utils/deliverySchedule";
 
 type FinalizePendingCheckoutInput = {
   checkoutId: string;
@@ -46,6 +51,8 @@ type CheckoutData = {
     area?: string | null;
     address: string;
     note?: string | null;
+    deliveryDate: string | null;
+    deliveryTimeSlot: DeliveryTimeSlot | null;
   };
   groups: CheckoutGroup[];
   discount?: number | string | null;
@@ -100,6 +107,19 @@ function parseCheckoutData(value: Prisma.JsonValue): CheckoutData {
   }
 
   const shippingObject = rawShipping as Record<string, Prisma.JsonValue>;
+  const rawDeliveryDate = shippingObject.deliveryDate;
+  const rawDeliveryTimeSlot = shippingObject.deliveryTimeSlot;
+  const hasDeliverySchedule =
+    rawDeliveryDate !== undefined ||
+    rawDeliveryTimeSlot !== undefined;
+
+  if (
+    hasDeliverySchedule &&
+    (!isValidCalendarDate(rawDeliveryDate) ||
+      !isDeliveryTimeSlot(rawDeliveryTimeSlot))
+  ) {
+    throw new Error("Checkout-এর delivery date অথবা time slot সঠিক নয়।");
+  }
 
   const shipping: CheckoutData["shipping"] = {
     fullName: requireText(shippingObject.fullName, "fullName"),
@@ -116,6 +136,12 @@ function parseCheckoutData(value: Prisma.JsonValue): CheckoutData {
       typeof shippingObject.note === "string"
         ? shippingObject.note
         : null,
+    deliveryDate: isValidCalendarDate(rawDeliveryDate)
+      ? rawDeliveryDate
+      : null,
+    deliveryTimeSlot: isDeliveryTimeSlot(rawDeliveryTimeSlot)
+      ? rawDeliveryTimeSlot
+      : null,
   };
 
   const groups: CheckoutGroup[] = rawGroups.map((rawGroup) => {
@@ -538,6 +564,10 @@ export async function finalizePendingCheckout({
             shippingUpazila: shipping.upazila,
             shippingArea: shipping.area ?? null,
             shippingAddress: shipping.address,
+            deliveryDate: shipping.deliveryDate
+              ? new Date(`${shipping.deliveryDate}T00:00:00.000Z`)
+              : null,
+            deliveryTimeSlot: shipping.deliveryTimeSlot,
             items: {
               create: data.groups.flatMap((group) =>
                 group.items.map((item) => ({
@@ -578,6 +608,10 @@ export async function finalizePendingCheckout({
               shippingDistrict: shipping.district,
               shippingUpazila: shipping.upazila,
               shippingAddress: shipping.address,
+              deliveryDate: shipping.deliveryDate
+                ? new Date(`${shipping.deliveryDate}T00:00:00.000Z`)
+                : null,
+              deliveryTimeSlot: shipping.deliveryTimeSlot,
               note: [
                 shipping.note ?? null,
                 isCouponVendor && data.coupon?.couponName

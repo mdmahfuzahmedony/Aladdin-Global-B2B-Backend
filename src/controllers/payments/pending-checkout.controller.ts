@@ -6,6 +6,7 @@ import {
   allocateDeliveryCharge,
   calculateDeliveryCharge,
 } from "../../utils/deliveryCharge";
+import { validateDeliverySchedule } from "../../utils/deliverySchedule";
 
 export async function createPendingCheckout(
   req: AuthRequest,
@@ -37,6 +38,18 @@ export async function createPendingCheckout(
       return res.status(400).json({
         success: false,
         message: "সম্পূর্ণ Shipping Address দিন।",
+      });
+    }
+
+    const scheduleError = validateDeliverySchedule(
+      shipping.deliveryDate,
+      shipping.deliveryTimeSlot,
+    );
+
+    if (scheduleError) {
+      return res.status(400).json({
+        success: false,
+        message: scheduleError,
       });
     }
 
@@ -276,6 +289,8 @@ export async function createPendingCheckout(
         area: typeof shipping.area === "string" ? shipping.area.trim() : "",
         address: shipping.address.trim(),
         note: typeof shipping.note === "string" ? shipping.note.trim() : "",
+        deliveryDate: shipping.deliveryDate,
+        deliveryTimeSlot: shipping.deliveryTimeSlot,
       },
       coupon: appliedCouponInfo,
       discount: discountAmount,
