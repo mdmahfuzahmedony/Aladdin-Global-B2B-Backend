@@ -16,7 +16,6 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
-    "@supabase/supabase-js": "^2.116.0",
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.23.1",
     "cookie-parser": "^1.4.7",

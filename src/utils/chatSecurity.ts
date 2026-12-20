@@ -59,6 +59,11 @@ export function inspectAndSanitizeMessage(text: string): MessageInspectionResult
 
   const normalized = normalizeBengaliDigits(text);
 
+  // Reset global regex indices before testing
+  PHONE_REGEX.lastIndex = 0;
+  EMAIL_REGEX.lastIndex = 0;
+  SOCIAL_LINK_REGEX.lastIndex = 0;
+
   // 1. Phone number inspection
   if (PHONE_REGEX.test(normalized)) {
     hasSensitive = true;
@@ -79,6 +84,10 @@ export function inspectAndSanitizeMessage(text: string): MessageInspectionResult
     isSuspicious = true;
     reasons.push("সোশ্যাল বা মেসেজিং লিংক শেয়ারিং সনাক্ত হয়েছে");
   }
+
+  // Reset again before replace
+  SOCIAL_LINK_REGEX.lastIndex = 0;
+  EMAIL_REGEX.lastIndex = 0;
 
   // 4. Offline / Suspicious keywords check
   const lowerText = text.toLowerCase();
