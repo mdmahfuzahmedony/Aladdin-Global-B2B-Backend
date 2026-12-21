@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
+import { INVOICE_BRAND } from "../config/invoice-brand";
 
 
 /* ───────────────────────── Types ───────────────────────── */
