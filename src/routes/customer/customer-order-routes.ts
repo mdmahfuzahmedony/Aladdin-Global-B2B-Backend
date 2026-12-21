@@ -1,5 +1,5 @@
-import { Router } from "express";
 
+import { Router } from "express";
 import {
   requireAuth,
   requireRole,
@@ -12,16 +12,17 @@ import {
   getMyCustomerOrderDetails,
   getMyCustomerOrders,
   validateCustomerCoupon,
+  trackCustomerOrder,
 } from "../../controllers/customer/customer-order.controller";
-import { createPendingCheckout } from "../../controllers/payments/pending-checkout.controller";
 
+import { createPendingCheckout } from "../../controllers/payments/pending-checkout.controller";
 
 const router = Router();
 
-// ============================================
-// CREATE CASH ON DELIVERY (COD) ORDER
-// POST /api/customer/orders/cod
-// ============================================
+// Public tracking — login required নয়
+router.get("/track/:trackingCode", trackCustomerOrder);
+
+// Customer routes
 router.post(
   "/cod",
   requireAuth,
@@ -29,10 +30,6 @@ router.post(
   createCodOrder
 );
 
-// ============================================
-// CREATE PENDING CHECKOUT
-// POST /api/customer/orders/checkout
-// ============================================
 router.post(
   "/checkout",
   requireAuth,
@@ -40,10 +37,6 @@ router.post(
   createPendingCheckout
 );
 
-// ============================================
-// VALIDATE CUSTOMER COUPON
-// POST /api/customer/orders/validate-coupon
-// ============================================
 router.post(
   "/validate-coupon",
   requireAuth,
@@ -51,11 +44,6 @@ router.post(
   validateCustomerCoupon
 );
 
-// ============================================
-// CREATE CUSTOMER ORDER
-// POST /api/customer/orders
-// পুরোনো Order API
-// ============================================
 router.post(
   "/",
   requireAuth,
@@ -63,10 +51,6 @@ router.post(
   createCustomerOrder
 );
 
-// ============================================
-// GET CUSTOMER ORDERS
-// GET /api/customer/orders
-// ============================================
 router.get(
   "/",
   requireAuth,
@@ -74,10 +58,6 @@ router.get(
   getMyCustomerOrders
 );
 
-// ============================================
-// GET CUSTOMER ORDER DETAILS
-// GET /api/customer/orders/:orderId
-// ============================================
 router.get(
   "/:orderId",
   requireAuth,
@@ -85,10 +65,6 @@ router.get(
   getMyCustomerOrderDetails
 );
 
-// ============================================
-// CANCEL CUSTOMER ORDER
-// PATCH /api/customer/orders/:orderId/cancel
-// ============================================
 router.patch(
   "/:orderId/cancel",
   requireAuth,

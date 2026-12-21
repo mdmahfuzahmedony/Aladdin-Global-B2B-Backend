@@ -866,3 +866,109 @@ export async function createCodOrder(
     });
   }
 }
+
+
+/**
+ * PUBLIC CUSTOMER ORDER TRACKING
+ * GET /api/customer/orders/track/:trackingCode
+ *
+ * Search by CustomerOrder ID or Order Number.
+ * No login required.
+ */
+
+
+/**
+ * PUBLIC CUSTOMER ORDER TRACKING
+ * GET /api/customer/orders/track/:trackingCode
+ *
+ * Search by CustomerOrder ID or Order Number.
+ * No login required.
+ */
+export async function trackCustomerOrder(
+  req: AuthRequest,
+  res: Response
+) {
+  try {
+    const trackingCode = String(
+      req.params.trackingCode ?? ""
+    ).trim();
+
+    if (!trackingCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Order ID অথবা Order Number দিন।",
+      });
+    }
+
+    const order = await prisma.customerOrder.findFirst({
+      where: {
+        OR: [
+          { id: trackingCode },
+          { orderNumber: trackingCode },
+        ],
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        createdAt: true,
+        deliveryDate: true,
+        deliveryTimeSlot: true,
+        totalAmount: true,
+
+        items: {
+          select: {
+            id: true,
+            productTitle: true,
+            quantity: true,
+            totalPrice: true,
+            product: {
+              select: {
+                images: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message:
+          "এই Order ID অথবা Order Number দিয়ে কোনো অর্ডার পাওয়া যায়নি।",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Order successfully found.",
+      data: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        createdAt: order.createdAt,
+        estimatedDelivery: order.deliveryDate,
+        deliveryTimeSlot: order.deliveryTimeSlot,
+        totalAmount: Number(order.totalAmount),
+
+        items: order.items.map((item) => ({
+          id: item.id,
+          name: item.productTitle,
+          quantity: item.quantity,
+          price: Number(item.totalPrice),
+          image: item.product.images?.[0] ?? null,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error("PUBLIC ORDER TRACKING ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Order tracking করতে সমস্যা হয়েছে।",
+    });
+  }
+}
+
+
