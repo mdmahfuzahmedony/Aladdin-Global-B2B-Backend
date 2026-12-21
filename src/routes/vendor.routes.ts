@@ -16,7 +16,7 @@ import {
   updateMyCoupon,
   updateMyCouponStatus,
   deleteMyCoupon,
-} from "../controllers/vendor/vendorCoupon.controller";
+} from "../controllers/vendor/vendor-coupon-controller";
 
 import {
   requireAuth,

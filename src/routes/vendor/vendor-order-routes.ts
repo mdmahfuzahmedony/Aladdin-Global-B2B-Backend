@@ -8,7 +8,7 @@ import {
 } from "../../controllers/vendor/vendor-order-controller";
 
 import { requireAuth } from "../../middleware/auth-middleware";
-import { downloadVendorOrderInvoice } from "../../controllers/vendor/Vendroinvoice.controller";
+import { downloadVendorOrderInvoice } from "../../controllers/vendor/vendor-invoice-controller";
 
 const router = Router();
 
