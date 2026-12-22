@@ -868,22 +868,6 @@ export async function createCodOrder(
 }
 
 
-/**
- * PUBLIC CUSTOMER ORDER TRACKING
- * GET /api/customer/orders/track/:trackingCode
- *
- * Search by CustomerOrder ID or Order Number.
- * No login required.
- */
-
-
-/**
- * PUBLIC CUSTOMER ORDER TRACKING
- * GET /api/customer/orders/track/:trackingCode
- *
- * Search by CustomerOrder ID or Order Number.
- * No login required.
- */
 export async function trackCustomerOrder(
   req: AuthRequest,
   res: Response
@@ -915,7 +899,6 @@ export async function trackCustomerOrder(
         deliveryDate: true,
         deliveryTimeSlot: true,
         totalAmount: true,
-
         items: {
           select: {
             id: true,
@@ -935,8 +918,7 @@ export async function trackCustomerOrder(
     if (!order) {
       return res.status(404).json({
         success: false,
-        message:
-          "এই Order ID অথবা Order Number দিয়ে কোনো অর্ডার পাওয়া যায়নি।",
+        message: "এই Order ID অথবা Order Number দিয়ে কোনো অর্ডার পাওয়া যায়নি।",
       });
     }
 
@@ -951,13 +933,12 @@ export async function trackCustomerOrder(
         estimatedDelivery: order.deliveryDate,
         deliveryTimeSlot: order.deliveryTimeSlot,
         totalAmount: Number(order.totalAmount),
-
         items: order.items.map((item) => ({
           id: item.id,
           name: item.productTitle,
           quantity: item.quantity,
           price: Number(item.totalPrice),
-          image: item.product.images?.[0] ?? null,
+          image: item.product?.images?.[0] ?? null,
         })),
       },
     });
@@ -969,6 +950,3 @@ export async function trackCustomerOrder(
       message: "Order tracking করতে সমস্যা হয়েছে।",
     });
   }
-}
-
-

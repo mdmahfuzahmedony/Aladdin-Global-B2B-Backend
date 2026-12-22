@@ -1,8 +1,8 @@
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
 import { INVOICE_BRAND } from "../config/invoice-brand";
-
 
 /* ───────────────────────── Types ───────────────────────── */
 
@@ -37,7 +37,9 @@ export interface InvoiceData {
   total: number;
 }
 
-/* ───────────────────────── Fonts ───────────────────────── */
+type CopyKind = "CUSTOMER" | "SELLER";
+
+/* ───────────────────────── Fonts & logo ───────────────────────── */
 /*
  * Hind Siliguri supports both Bengali and English letters.
  * The files live in  <backend>/assets/fonts/
@@ -49,21 +51,26 @@ const FONT_FILES = {
   bold: "HindSiliguri-Bold.ttf",
 } as const;
 
-function findFontsDir(): string {
-  const candidates = [
-    path.resolve(process.cwd(), "assets", "fonts"),
-    path.resolve(process.cwd(), "backend", "assets", "fonts"),
+function assetDirs(): string[] {
+  const dirs = [
+    path.resolve(process.cwd(), "assets"),
+    path.resolve(process.cwd(), "backend", "assets"),
   ];
 
   if (typeof __dirname !== "undefined") {
-    candidates.push(
-      path.resolve(__dirname, "..", "..", "assets", "fonts"),
-      path.resolve(__dirname, "..", "assets", "fonts"),
+    dirs.push(
+      path.resolve(__dirname, "..", "..", "assets"),
+      path.resolve(__dirname, "..", "assets"),
     );
   }
 
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, FONT_FILES.regular))) return dir;
+  return dirs;
+}
+
+function findFontsDir(): string {
+  for (const dir of assetDirs()) {
+    const fonts = path.join(dir, "fonts");
+    if (fs.existsSync(path.join(fonts, FONT_FILES.regular))) return fonts;
   }
 
   throw new Error(
@@ -71,19 +78,26 @@ function findFontsDir(): string {
   );
 }
 
-function findLogoPath(): string | null {
-  const dirs = [
-    path.resolve(process.cwd(), "assets"),
-    path.resolve(process.cwd(), "backend", "assets"),
-  ];
-  if (typeof __dirname !== "undefined") {
-    dirs.push(path.resolve(__dirname, "..", "..", "assets"));
-  }
-  for (const dir of dirs) {
-    const file = path.join(dir, INVOICE_BRAND.logoFile);
+function findAssetFile(fileName: string): string | null {
+  if (!fileName) return null;
+
+  for (const dir of assetDirs()) {
+    const file = path.join(dir, fileName);
     if (fs.existsSync(file)) return file;
   }
   return null;
+}
+
+interface BrandAssets {
+  logo: string | null; // icon (logo.png)
+  wordmark: string | null; // name-as-image (logo-name.png)
+}
+
+function loadBrandAssets(): BrandAssets {
+  return {
+    logo: findAssetFile(INVOICE_BRAND.logoFile),
+    wordmark: findAssetFile(INVOICE_BRAND.logoNameFile),
+  };
 }
 
 /* ───────────────────────── Design constants ───────────────────────── */
@@ -94,12 +108,32 @@ const M = 40; // page margin
 const CONTENT_W = PAGE_W - M * 2;
 
 const YELLOW = "#FFC400";
+const YELLOW_SOFT = "#FFF3C4";
 const DARK = "#2B303B";
 const TEXT = "#1F2430";
 const MUTED = "#6B7280";
 const ROW_ALT = "#F1F2F4";
 
-const FOOTER_TOP = PAGE_H - 58;
+const FOOTER_TOP = PAGE_H - 76;
+const QR_SIZE = 52;
+const HALF_H = PAGE_H / 2;
+const SHEET_INSET = 12; // printers cannot print on the very edge of the paper
+const HALF_CONTENT_H = HALF_H - SHEET_INSET - 6;
+
+/* Compact (half A4) layout */
+const C = {
+  tableTop: 132,
+  headerH: 18,
+  totalsH: 86,
+  footerH: 38,
+  cols: {
+    sl: { x: M, w: 28 },
+    item: { x: M + 28, w: 255 },
+    price: { x: M + 283, w: 80 },
+    qty: { x: M + 363, w: 45 },
+    total: { x: M + 408, w: 107 },
+  },
+} as const;
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -127,8 +161,21 @@ const PAYMENT_LABEL: Record<string, string> = {
   REFUNDED: "Refunded",
 };
 
+const copyLabel = (kind: CopyKind) =>
+  kind === "CUSTOMER"
+    ? INVOICE_BRAND.customerCopyLabel
+    : INVOICE_BRAND.sellerCopyLabel;
+
 /* ───────────────────────── Generator ───────────────────────── */
 
+/**
+ * Builds ONE PDF that contains TWO copies of the invoice:
+ *   CUSTOMER COPY: handed to the buyer
+ *   SELLER COPY:   kept by the seller, has a "Customer Signature" line
+ *
+ * Normal orders: both copies sit on ONE A4 sheet (top half / bottom half).
+ * Big orders that do not fit in half a page: each copy gets its own A4 page(s).
+ */
 export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
@@ -154,109 +201,37 @@ export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
       doc.registerFont("Medium", path.join(fontsDir, FONT_FILES.medium));
       doc.registerFont("Bold", path.join(fontsDir, FONT_FILES.bold));
 
-      /* ───── Page 1 header ───── */
-      drawHeader(doc, data);
-      let y = drawParties(doc, data);
+      const assets = loadBrandAssets();
 
-      /* ───── Items table ───── */
-      const cols = {
-        sl: { x: M, w: 38 },
-        item: { x: M + 38, w: 237 },
-        price: { x: M + 275, w: 86 },
-        qty: { x: M + 361, w: 52 },
-        total: { x: M + 413, w: 102 },
-      };
+      if (fitsOnHalfPage(doc, data)) {
+        /* ───── ONE A4 sheet, two halves ───── */
+        drawCompactCopy(doc, data, "CUSTOMER", SHEET_INSET, assets);
+        drawCompactCopy(doc, data, "SELLER", HALF_H + 6, assets);
+        drawCutLine(doc);
+      } else {
+        /* ───── Big order: every copy on its own A4 page(s) ───── */
+        const ranges: { start: number; end: number }[] = [];
+        const kinds: CopyKind[] = ["CUSTOMER", "SELLER"];
 
-      const tableTop = y + 18;
-      const rowsBottomLimit = FOOTER_TOP - 20;
-      const MIN_BODY_HEIGHT = 235;
+        kinds.forEach((kind, index) => {
+          if (index > 0) doc.addPage();
 
-      let bodyStartY = tableTop + 26;
-      drawTableHeader(doc, cols, tableTop);
-      let rowY = bodyStartY;
-      let bodyTopOnPage = bodyStartY;
+          const start = doc.bufferedPageRange().count - 1;
+          renderCopy(doc, data, kind, assets);
+          const end = doc.bufferedPageRange().count - 1;
 
-      const closeBody = (bottom: number, minHeight: number) => {
-        const finalBottom = Math.max(bottom, bodyTopOnPage + minHeight);
-        doc
-          .lineWidth(0.8)
-          .strokeColor(DARK)
-          .rect(M, bodyTopOnPage - 26, CONTENT_W, finalBottom - (bodyTopOnPage - 26))
-          .stroke();
-        return finalBottom;
-      };
+          ranges.push({ start, end });
+        });
 
-      data.items.forEach((item, index) => {
-        doc.font("Medium").fontSize(9);
-        const nameHeight = doc.heightOfString(item.name, { width: cols.item.w - 12 });
-        const skuHeight = item.sku ? 11 : 0;
-        const rowHeight = Math.max(28, nameHeight + skuHeight + 14);
+        // Footer on every page (page numbers count inside each copy)
+        for (const range of ranges) {
+          const count = range.end - range.start + 1;
 
-        if (rowY + rowHeight > rowsBottomLimit) {
-          closeBody(rowY, 0);
-          doc.addPage();
-          const newTop = M;
-          drawTableHeader(doc, cols, newTop);
-          rowY = newTop + 26;
-          bodyTopOnPage = rowY;
-          bodyStartY = rowY;
+          for (let page = range.start; page <= range.end; page += 1) {
+            doc.switchToPage(page);
+            drawFooter(doc, data, page - range.start + 1, count);
+          }
         }
-
-        if (index % 2 === 1) {
-          doc.rect(M + 0.4, rowY, CONTENT_W - 0.8, rowHeight).fill(ROW_ALT);
-        }
-
-        const textY = rowY + 7;
-        doc.fillColor(TEXT).font("Regular").fontSize(8.5);
-        doc.text(String(index + 1), cols.sl.x, textY, {
-          width: cols.sl.w,
-          align: "center",
-        });
-
-        doc.font("Medium").fontSize(9).fillColor(TEXT);
-        doc.text(item.name, cols.item.x + 6, textY, { width: cols.item.w - 12 });
-
-        if (item.sku) {
-          doc.font("Regular").fontSize(7.5).fillColor(MUTED);
-          doc.text(`SKU: ${item.sku}`, cols.item.x + 6, textY + nameHeight + 1, {
-            width: cols.item.w - 12,
-          });
-        }
-
-        doc.font("Medium").fontSize(8.5).fillColor(TEXT);
-        doc.text(money(item.unitPrice), cols.price.x, textY, {
-          width: cols.price.w - 8,
-          align: "right",
-        });
-        doc.text(String(item.quantity), cols.qty.x, textY, {
-          width: cols.qty.w,
-          align: "center",
-        });
-        doc.font("Bold");
-        doc.text(money(item.totalPrice), cols.total.x, textY, {
-          width: cols.total.w - 10,
-          align: "right",
-        });
-
-        rowY += rowHeight;
-      });
-
-      let afterTable = closeBody(rowY, bodyTopOnPage === bodyStartY && doc.bufferedPageRange().count === 1 ? MIN_BODY_HEIGHT : 0);
-
-      /* ───── Totals + notes ───── */
-      const TOTALS_BLOCK_HEIGHT = 150;
-      if (afterTable + TOTALS_BLOCK_HEIGHT > FOOTER_TOP - 10) {
-        doc.addPage();
-        afterTable = M - 10;
-      }
-
-      drawTotalsAndNotes(doc, data, afterTable + 16);
-
-      /* ───── Footer on every page ───── */
-      const range = doc.bufferedPageRange();
-      for (let i = 0; i < range.count; i += 1) {
-        doc.switchToPage(range.start + i);
-        drawFooter(doc, data, i + 1, range.count);
       }
 
       doc.end();
@@ -266,57 +241,639 @@ export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
   });
 }
 
-/* ───────────────────────── Drawing blocks ───────────────────────── */
 
-function drawHeader(doc: PDFKit.PDFDocument, _data: InvoiceData) {
-  const lx = M;
-  const ly = 38;
-  let textX = lx + 40;
+/* ───────────────────────── Shared helpers ───────────────────────── */
 
-  const logoPath = findLogoPath();
-  let logoDrawn = false;
+interface ImageSize {
+  width: number;
+  height: number;
+}
 
-  if (logoPath) {
+/** Size an image would have when scaled to fit inside a box (keeps ratio). */
+function scaledSize(
+  doc: PDFKit.PDFDocument,
+  file: string,
+  box: [number, number],
+): ImageSize {
+  const opener = doc as unknown as {
+    openImage: (src: string) => { width: number; height: number };
+  };
+  const image = opener.openImage(file);
+  const scale = Math.min(box[0] / image.width, box[1] / image.height);
+
+  return { width: image.width * scale, height: image.height * scale };
+}
+
+/** Cut text with "…" so it fits in one line of the given width. */
+function fitText(doc: PDFKit.PDFDocument, text: string, width: number): string {
+  if (doc.widthOfString(text) <= width) return text;
+
+  let cut = text;
+  while (cut.length > 1 && doc.widthOfString(`${cut}…`) > width) {
+    cut = cut.slice(0, -1);
+  }
+  return `${cut}…`;
+}
+
+interface BrandBlockOptions {
+  iconBox: [number, number];
+  iconDiamond: number;
+  wordBox: [number, number];
+  nameSize: number;
+  tagSize: number;
+  nameY: number;
+  tagY: number;
+  wordY: number;
+}
+
+/**
+ * Logo icon + brand name (image if logo-name.png exists, else text) + tagline.
+ * Returns the x where the text starts.
+ */
+function drawBrandBlock(
+  doc: PDFKit.PDFDocument,
+  assets: BrandAssets,
+  x: number,
+  y: number,
+  o: BrandBlockOptions,
+): number {
+  let textX = x;
+  let iconDrawn = false;
+
+  if (assets.logo) {
     try {
-      doc.image(logoPath, lx, ly, { fit: [56, 40], valign: "center" });
-      textX = lx + 66;
-      logoDrawn = true;
+      const size = scaledSize(doc, assets.logo, o.iconBox);
+      doc.image(assets.logo, x, y + (o.iconBox[1] - size.height) / 2, {
+        width: size.width,
+        height: size.height,
+      });
+      textX = x + size.width + 10;
+      iconDrawn = true;
     } catch {
-      logoDrawn = false; // unreadable image → fall back to the diamond mark
+      iconDrawn = false; // unreadable image → diamond mark
     }
   }
 
-  if (!logoDrawn) {
+  if (!iconDrawn) {
+    const half = o.iconDiamond * 0.42;
+    const cx = x + half + 1;
+    const cy = y + o.iconBox[1] / 2;
+
     doc
-      .lineWidth(2.4)
+      .lineWidth(2)
       .strokeColor(DARK)
-      .polygon([lx + 15, ly + 4], [lx + 30, ly + 19], [lx + 15, ly + 34], [lx, ly + 19])
+      .polygon([cx, cy - half], [cx + half, cy], [cx, cy + half], [cx - half, cy])
       .stroke();
     doc
       .fillColor(DARK)
       .polygon(
-        [lx + 15, ly + 13],
-        [lx + 21, ly + 19],
-        [lx + 15, ly + 25],
-        [lx + 9, ly + 19],
+        [cx, cy - half * 0.45],
+        [cx + half * 0.45, cy],
+        [cx, cy + half * 0.45],
+        [cx - half * 0.45, cy],
       )
       .fill();
+
+    textX = x + half * 2 + 12;
   }
 
-  doc.fillColor(TEXT).font("Bold").fontSize(14);
-  doc.text(INVOICE_BRAND.brandName, textX, ly + 5, {
-    width: 300,
-    height: 20,
-    ellipsis: true,
+  let tagY = y + o.tagY;
+  let wordDrawn = false;
+
+  if (assets.wordmark) {
+    try {
+      const size = scaledSize(doc, assets.wordmark, o.wordBox);
+      doc.image(assets.wordmark, textX, y + o.wordY, {
+        width: size.width,
+        height: size.height,
+      });
+      tagY = y + o.wordY + size.height + 3;
+      wordDrawn = true;
+    } catch {
+      wordDrawn = false;
+    }
+  }
+
+  if (!wordDrawn) {
+    doc.fillColor(TEXT).font("Bold").fontSize(o.nameSize);
+    doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY, {
+      width: 230,
+      height: o.nameSize + 6,
+      ellipsis: true,
+      lineBreak: false,
+    });
+  }
+
+  if (INVOICE_BRAND.tagline) {
+    doc.font("Regular").fontSize(o.tagSize).fillColor(MUTED);
+    doc.text(INVOICE_BRAND.tagline, textX, tagY, { width: 230, lineBreak: false });
+  }
+
+  return textX;
+}
+
+/* ───────────────────────── Compact: two copies on ONE A4 ───────────────────────── */
+
+function compactRowHeight(doc: PDFKit.PDFDocument, item: InvoiceItem): number {
+  doc.font("Medium").fontSize(8);
+  return Math.max(
+    16,
+    doc.heightOfString(item.name, { width: C.cols.item.w - 10 }) + 3.6,
+  );
+}
+
+function compactRowsAvailable(): number {
+  return HALF_CONTENT_H - C.footerH - C.totalsH - 4 - (C.tableTop + C.headerH) - 8;
+}
+
+function fitsOnHalfPage(doc: PDFKit.PDFDocument, data: InvoiceData): boolean {
+  const used = data.items.reduce(
+    (sum, item) => sum + compactRowHeight(doc, item),
+    0,
+  );
+  return used <= compactRowsAvailable();
+}
+
+function drawCutLine(doc: PDFKit.PDFDocument) {
+  doc
+    .save()
+    .dash(3, { space: 3 })
+    .lineWidth(0.6)
+    .strokeColor("#9CA3AF")
+    .moveTo(M - 18, HALF_H)
+    .lineTo(PAGE_W - M + 18, HALF_H)
+    .stroke()
+    .undash()
+    .restore();
+
+  doc.font("Medium").fontSize(6);
+  const label = "CUT HERE";
+  const w = doc.widthOfString(label) + 10;
+  const x = (PAGE_W - w) / 2;
+
+  doc.rect(x, HALF_H - 4.5, w, 9).fill("#FFFFFF");
+  doc.fillColor("#6B7280").text(label, x, HALF_H - 3, {
+    width: w,
+    align: "center",
     lineBreak: false,
   });
-  if (INVOICE_BRAND.tagline) {
-    doc.font("Regular").fontSize(7.5).fillColor(MUTED);
-    doc.text(INVOICE_BRAND.tagline, textX, ly + 24, { width: 300, lineBreak: false });
+}
+
+function drawCompactCopy(
+  doc: PDFKit.PDFDocument,
+  data: InvoiceData,
+  kind: CopyKind,
+  top: number,
+  assets: BrandAssets,
+) {
+  const bottom = top + HALF_CONTENT_H;
+
+  /* ── Header: brand (left), copy pill + QR (right) ── */
+  drawBrandBlock(doc, assets, M, top + 2, {
+    iconBox: [42, 34],
+    iconDiamond: 30,
+    wordBox: [150, 22],
+    nameSize: 12,
+    tagSize: 6.5,
+    nameY: 5,
+    tagY: 24,
+    wordY: 2,
+  });
+
+  const qrSize = 38;
+  const qrX = PAGE_W - M - qrSize;
+  if (INVOICE_BRAND.qrUrl) drawQr(doc, INVOICE_BRAND.qrUrl, qrX, top, qrSize);
+
+  const pillW = 92;
+  const pillH = 15;
+  const pillX = qrX - 12 - pillW;
+  const pillY = top + 11;
+  if (kind === "SELLER") {
+    doc.roundedRect(pillX, pillY, pillW, pillH, 7.5).fill(DARK);
+    doc.fillColor("#FFFFFF");
+  } else {
+    doc.lineWidth(1).strokeColor(DARK).roundedRect(pillX, pillY, pillW, pillH, 7.5).stroke();
+    doc.fillColor(DARK);
+  }
+  doc.font("Bold").fontSize(7);
+  doc.text(copyLabel(kind), pillX, pillY + 4.5, {
+    width: pillW,
+    align: "center",
+    lineBreak: false,
+  });
+
+  /* ── Yellow bar + INVOICE ── */
+  const barY = top + 46;
+  const barH = 12;
+  doc.rect(0, barY, 330, barH).fill(YELLOW);
+  doc.font("Bold").fontSize(18).fillColor(DARK);
+  const titleW = doc.widthOfString("INVOICE");
+  const titleX = 352;
+  doc.text("INVOICE", titleX, barY + barH / 2 - 10.5, { lineBreak: false });
+  const rightBarX = titleX + titleW + 10;
+  if (rightBarX < PAGE_W) doc.rect(rightBarX, barY, PAGE_W - rightBarX, barH).fill(YELLOW);
+
+  /* ── Bill-to (left) ── */
+  const py = top + 66;
+  doc.fillColor(TEXT).font("Bold").fontSize(9);
+  doc.text("Invoice to:", M, py, { lineBreak: false });
+
+  doc.font("Bold").fontSize(9.5).fillColor(TEXT);
+  doc.text(fitText(doc, data.customer.name || "Customer", 270), M, py + 12, {
+    width: 270,
+    lineBreak: false,
+  });
+
+  const phoneLine = data.customer.phone ? `Phone: ${data.customer.phone}` : "";
+  const addressLines = [
+    ...data.customer.addressLines
+      .filter(Boolean)
+      .slice(0, phoneLine ? 2 : 3),
+    ...(phoneLine ? [phoneLine] : []),
+  ];
+
+  doc.font("Regular").fontSize(7.5).fillColor("#374151");
+  addressLines.forEach((line, index) => {
+    doc.text(fitText(doc, line, 270), M, py + 25 + index * 10, {
+      width: 270,
+      lineBreak: false,
+    });
+  });
+
+  /* ── Meta (right) ── */
+  const labelX = 372;
+  const valueW = PAGE_W - M - labelX - 46;
+  const meta: [string, string][] = [
+    ["Invoice#", data.invoiceNumber],
+    ["Date", formatDate(data.issueDate)],
+    ["Order#", data.orderNumber.slice(-10).toUpperCase()],
+    ["Payment", PAYMENT_LABEL[data.paymentStatus] ?? data.paymentStatus],
+    [INVOICE_BRAND.soldByLabel, data.seller.storeName],
+  ];
+
+  let my = py + 1;
+  for (const [label, value] of meta) {
+    doc.font("Bold").fontSize(7.5).fillColor(TEXT);
+    doc.text(label, labelX, my, { width: 46, lineBreak: false });
+    doc.font("Medium").fontSize(7.5).fillColor("#374151");
+    doc.text(fitText(doc, value, valueW), labelX + 46, my, {
+      width: valueW,
+      align: "right",
+      lineBreak: false,
+    });
+    my += 10.5;
   }
 
-  // Yellow bar + INVOICE title + small bar at the right edge
-  const barY = 100;
+  /* ── Items table ── */
+  const tableTop = top + C.tableTop;
+  const totalsTop = bottom - C.footerH - C.totalsH - 4;
+  const tableBottom = totalsTop - 6;
+
+  doc.rect(M, tableTop, CONTENT_W, C.headerH).fill(DARK);
+  doc.fillColor("#FFFFFF").font("Bold").fontSize(7.5);
+  const hy = tableTop + 5.5;
+  doc.text("SL.", C.cols.sl.x, hy, { width: C.cols.sl.w, align: "center", lineBreak: false });
+  doc.text("Item Description", C.cols.item.x + 5, hy, { width: C.cols.item.w, lineBreak: false });
+  doc.text("Price", C.cols.price.x, hy, { width: C.cols.price.w - 8, align: "right", lineBreak: false });
+  doc.text("Qty.", C.cols.qty.x, hy, { width: C.cols.qty.w, align: "center", lineBreak: false });
+  doc.text("Total", C.cols.total.x, hy, { width: C.cols.total.w - 8, align: "right", lineBreak: false });
+
+  let rowY = tableTop + C.headerH;
+  data.items.forEach((item, index) => {
+    const rowH = compactRowHeight(doc, item);
+
+    if (index % 2 === 1) {
+      doc.rect(M + 0.4, rowY, CONTENT_W - 0.8, rowH).fill(ROW_ALT);
+    }
+
+    const ty = rowY + 1.9;
+    doc.fillColor(TEXT).font("Regular").fontSize(7.5);
+    doc.text(String(index + 1), C.cols.sl.x, ty, { width: C.cols.sl.w, align: "center", lineBreak: false });
+
+    doc.font("Medium").fontSize(8).fillColor(TEXT);
+    doc.text(item.name, C.cols.item.x + 5, ty, { width: C.cols.item.w - 10 });
+
+    doc.font("Medium").fontSize(7.5);
+    doc.text(money(item.unitPrice), C.cols.price.x, ty, { width: C.cols.price.w - 8, align: "right", lineBreak: false });
+    doc.text(String(item.quantity), C.cols.qty.x, ty, { width: C.cols.qty.w, align: "center", lineBreak: false });
+    doc.font("Bold");
+    doc.text(money(item.totalPrice), C.cols.total.x, ty, { width: C.cols.total.w - 8, align: "right", lineBreak: false });
+
+    rowY += rowH;
+  });
+
+  doc
+    .lineWidth(0.8)
+    .strokeColor(DARK)
+    .rect(M, tableTop, CONTENT_W, tableBottom - tableTop)
+    .stroke();
+
+  /* ── Notes (left) ── */
+  const leftW = 270;
+  let ly = totalsTop;
+
+  doc.font("Bold").fontSize(8.5).fillColor(TEXT);
+  doc.text(INVOICE_BRAND.thankYouText, M, ly, { width: leftW, lineBreak: false });
+  ly += 13;
+
+  doc.font("Bold").fontSize(6.8).fillColor(TEXT);
+  doc.text("Terms & Conditions", M, ly, { lineBreak: false });
+  ly += 9;
+
+  doc.font("Regular").fontSize(6.3).fillColor(MUTED);
+  doc.text(INVOICE_BRAND.termsText, M, ly, { width: leftW });
+  ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 4;
+
+  if (INVOICE_BRAND.returnPolicyText) {
+    doc.font("Bold").fontSize(7.2);
+    const textH = doc.heightOfString(INVOICE_BRAND.returnPolicyText, { width: leftW - 18 });
+    const boxH = textH + 8;
+
+    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+    doc.rect(M, ly, 3.5, boxH).fill(YELLOW);
+    doc.fillColor(DARK).font("Bold").fontSize(7.2);
+    doc.text(INVOICE_BRAND.returnPolicyText, M + 11, ly + 4, { width: leftW - 18 });
+  }
+
+  /* ── Totals (right) ── */
+  const rx = 360;
+  const rw = PAGE_W - M - rx;
+  let ry = totalsTop;
+
+  const line = (label: string, value: string) => {
+    doc.font("Bold").fontSize(8).fillColor(TEXT);
+    doc.text(label, rx + 8, ry, { width: 80, lineBreak: false });
+    doc.font("Medium").fontSize(8).fillColor(TEXT);
+    doc.text(value, rx + 80, ry, { width: rw - 88, align: "right", lineBreak: false });
+    ry += 12;
+  };
+
+  line("Sub Total:", money(data.subtotal));
+  line("Delivery Fee:", money(data.deliveryFee));
+  if (data.discount > 0) line("Discount:", `-${money(data.discount)}`);
+
+  ry += 3;
+  doc.rect(rx, ry, rw, 19).fill(YELLOW);
+  doc.font("Bold").fontSize(10).fillColor(DARK);
+  doc.text("Total:", rx + 8, ry + 5, { width: 60, lineBreak: false });
+  doc.text(money(data.total), rx + 66, ry + 5, { width: rw - 74, align: "right", lineBreak: false });
+
+  /* ── Signatures ── */
+  const signY = totalsTop + C.totalsH - 14;
+
+  const authX = rx + 30;
+  doc.lineWidth(0.7).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
+  doc.font("Medium").fontSize(7).fillColor(TEXT);
+  doc.text("Authorised Sign", authX, signY + 3, {
+    width: PAGE_W - M - authX,
+    align: "center",
+    lineBreak: false,
+  });
+
+  if (kind === "SELLER") {
+    const custEnd = M + 150;
+    doc.lineWidth(0.7).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
+    doc.font("Medium").fontSize(7).fillColor(TEXT);
+    doc.text("Customer Signature", M, signY + 3, {
+      width: custEnd - M,
+      align: "center",
+      lineBreak: false,
+    });
+  }
+
+  /* ── Footer of this half ── */
+  const fy = bottom - C.footerH;
+  doc.lineWidth(1.6).strokeColor(YELLOW).moveTo(M, fy).lineTo(PAGE_W - M, fy).stroke();
+
+  const phone = INVOICE_BRAND.phone || data.seller.phone || "";
+  if (phone) {
+    const phoneText = `${INVOICE_BRAND.phoneLabel}: ${phone}`;
+    doc.font("Bold").fontSize(9);
+    const w = doc.widthOfString(phoneText) + 28;
+    const x = (PAGE_W - w) / 2;
+
+    doc.roundedRect(x, fy + 5, w, 16, 8).fill(YELLOW);
+    doc.fillColor(DARK).font("Bold").fontSize(9);
+    doc.text(phoneText, x, fy + 9, { width: w, align: "center", lineBreak: false });
+  }
+
+  const parts: string[] = [INVOICE_BRAND.brandName];
+  if (INVOICE_BRAND.email) parts.push(INVOICE_BRAND.email);
+  const address = INVOICE_BRAND.address || data.seller.address;
+  if (address) parts.push(address);
+  if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
+
+  doc.font("Medium").fontSize(7).fillColor(TEXT);
+  doc.text(fitText(doc, parts.join("   |   "), CONTENT_W), M, fy + 26, {
+    width: CONTENT_W,
+    align: "center",
+    lineBreak: false,
+  });
+}
+
+/* ───────────────────────── One full invoice copy ───────────────────────── */
+
+function renderCopy(
+  doc: PDFKit.PDFDocument,
+  data: InvoiceData,
+  kind: CopyKind,
+  assets: BrandAssets,
+) {
+  drawHeader(doc, kind, assets);
+  const partiesBottom = drawParties(doc, data);
+
+  const cols = {
+    sl: { x: M, w: 38 },
+    item: { x: M + 38, w: 237 },
+    price: { x: M + 275, w: 86 },
+    qty: { x: M + 361, w: 52 },
+    total: { x: M + 413, w: 102 },
+  };
+
+  const tableTop = partiesBottom + 18;
+  const rowsBottomLimit = FOOTER_TOP - 20;
+  const MIN_BODY_HEIGHT = 190;
+
+  let tableBreaks = 0;
+  let bodyTopOnPage = tableTop + 26;
+  let rowY = bodyTopOnPage;
+
+  drawTableHeader(doc, cols, tableTop);
+
+  const closeBody = (bottom: number, minHeight: number) => {
+    const headerTop = bodyTopOnPage - 26;
+    const finalBottom = Math.max(bottom, bodyTopOnPage + minHeight);
+
+    doc
+      .lineWidth(0.8)
+      .strokeColor(DARK)
+      .rect(M, headerTop, CONTENT_W, finalBottom - headerTop)
+      .stroke();
+
+    return finalBottom;
+  };
+
+  data.items.forEach((item, index) => {
+    doc.font("Medium").fontSize(9);
+    const nameHeight = doc.heightOfString(item.name, { width: cols.item.w - 12 });
+    const skuHeight = item.sku ? 11 : 0;
+    const rowHeight = Math.max(28, nameHeight + skuHeight + 14);
+
+    if (rowY + rowHeight > rowsBottomLimit) {
+      closeBody(rowY, 0);
+      doc.addPage();
+      tableBreaks += 1;
+
+      drawContinuationLabel(doc, data, kind);
+
+      const newTop = 52;
+      drawTableHeader(doc, cols, newTop);
+      bodyTopOnPage = newTop + 26;
+      rowY = bodyTopOnPage;
+    }
+
+    if (index % 2 === 1) {
+      doc.rect(M + 0.4, rowY, CONTENT_W - 0.8, rowHeight).fill(ROW_ALT);
+    }
+
+    const textY = rowY + 7;
+
+    doc.fillColor(TEXT).font("Regular").fontSize(8.5);
+    doc.text(String(index + 1), cols.sl.x, textY, {
+      width: cols.sl.w,
+      align: "center",
+    });
+
+    doc.font("Medium").fontSize(9).fillColor(TEXT);
+    doc.text(item.name, cols.item.x + 6, textY, { width: cols.item.w - 12 });
+
+    if (item.sku) {
+      doc.font("Regular").fontSize(7.5).fillColor(MUTED);
+      doc.text(`SKU: ${item.sku}`, cols.item.x + 6, textY + nameHeight + 1, {
+        width: cols.item.w - 12,
+      });
+    }
+
+    doc.font("Medium").fontSize(8.5).fillColor(TEXT);
+    doc.text(money(item.unitPrice), cols.price.x, textY, {
+      width: cols.price.w - 8,
+      align: "right",
+    });
+    doc.text(String(item.quantity), cols.qty.x, textY, {
+      width: cols.qty.w,
+      align: "center",
+    });
+    doc.font("Bold");
+    doc.text(money(item.totalPrice), cols.total.x, textY, {
+      width: cols.total.w - 10,
+      align: "right",
+    });
+
+    rowY += rowHeight;
+  });
+
+  // Keep the table box tall on single-page invoices, like the design
+  let afterTable = closeBody(rowY, tableBreaks === 0 ? MIN_BODY_HEIGHT : 0);
+
+  /* ───── Totals, notes and signatures ───── */
+  const TOTALS_BLOCK_HEIGHT = 225;
+
+  if (afterTable + TOTALS_BLOCK_HEIGHT > FOOTER_TOP - 6) {
+    doc.addPage();
+    drawContinuationLabel(doc, data, kind);
+    afterTable = 36;
+  }
+
+  drawTotalsAndNotes(doc, data, afterTable + 16, kind);
+}
+
+/* ───────────────────────── Drawing blocks ───────────────────────── */
+
+function drawQr(
+  doc: PDFKit.PDFDocument,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const qr = QRCode.create(text, { errorCorrectionLevel: "M" });
+  const count = qr.modules.size;
+  const cell = size / count;
+
+  doc.fillColor(DARK);
+
+  for (let row = 0; row < count; row += 1) {
+    for (let col = 0; col < count; col += 1) {
+      if (qr.modules.get(row, col)) {
+        // tiny overlap so no hairlines show between neighbouring squares
+        doc.rect(x + col * cell, y + row * cell, cell + 0.25, cell + 0.25);
+      }
+    }
+  }
+
+  doc.fill();
+}
+
+function drawHeader(
+  doc: PDFKit.PDFDocument,
+  kind: CopyKind,
+  assets: BrandAssets,
+) {
+  const lx = M;
+  const ly = 36;
+  const textX = drawBrandBlock(doc, assets, lx, ly, {
+    iconBox: [58, 46],
+    iconDiamond: 36,
+    wordBox: [190, 30],
+    nameSize: 14,
+    tagSize: 7.5,
+    nameY: 8,
+    tagY: 27,
+    wordY: 3,
+  });
+  void textX;
+
+  /* QR code (top-right) */
+  const qrX = PAGE_W - M - QR_SIZE;
+  const qrY = 28;
+
+  if (INVOICE_BRAND.qrUrl) {
+    drawQr(doc, INVOICE_BRAND.qrUrl, qrX, qrY, QR_SIZE);
+
+    if (INVOICE_BRAND.qrCaption) {
+      doc.font("Regular").fontSize(6).fillColor(MUTED);
+      doc.text(INVOICE_BRAND.qrCaption, qrX - 14, qrY + QR_SIZE + 3, {
+        width: QR_SIZE + 28,
+        align: "center",
+        lineBreak: false,
+      });
+    }
+  }
+
+  /* Copy label pill (left of the QR) */
+  const pillW = 106;
+  const pillH = 18;
+  const pillX = qrX - 16 - pillW;
+  const pillY = 44;
+  const label = copyLabel(kind);
+
+  if (kind === "SELLER") {
+    doc.roundedRect(pillX, pillY, pillW, pillH, 9).fill(DARK);
+    doc.fillColor("#FFFFFF");
+  } else {
+    doc.lineWidth(1).strokeColor(DARK).roundedRect(pillX, pillY, pillW, pillH, 9).stroke();
+    doc.fillColor(DARK);
+  }
+
+  doc.font("Bold").fontSize(8);
+  doc.text(label, pillX, pillY + 5.5, {
+    width: pillW,
+    align: "center",
+    lineBreak: false,
+  });
+
+  /* Yellow bar + INVOICE title + small bar at the right edge */
+  const barY = 104;
   const barH = 16;
   doc.rect(0, barY, 335, barH).fill(YELLOW);
 
@@ -331,16 +888,32 @@ function drawHeader(doc: PDFKit.PDFDocument, _data: InvoiceData) {
   }
 }
 
+function drawContinuationLabel(
+  doc: PDFKit.PDFDocument,
+  data: InvoiceData,
+  kind: CopyKind,
+) {
+  doc.font("Medium").fontSize(8).fillColor(MUTED);
+  doc.text(
+    `Invoice ${data.invoiceNumber}  ·  ${copyLabel(kind)}  ·  continued`,
+    M,
+    26,
+    { width: CONTENT_W, lineBreak: false },
+  );
+}
+
 function drawParties(doc: PDFKit.PDFDocument, data: InvoiceData): number {
-  const top = 142;
+  const top = 146;
 
   // Left: bill-to
   doc.fillColor(TEXT).font("Bold").fontSize(11);
   doc.text("Invoice to:", M, top);
 
+  const customerName = data.customer.name || "Customer";
+
   doc.font("Bold").fontSize(10.5).fillColor(TEXT);
-  doc.text(data.customer.name || "Customer", M, top + 17, { width: 270 });
-  let leftY = top + 17 + doc.heightOfString(data.customer.name || "Customer", { width: 270 }) + 2;
+  doc.text(customerName, M, top + 17, { width: 270 });
+  let leftY = top + 17 + doc.heightOfString(customerName, { width: 270 }) + 2;
 
   doc.font("Regular").fontSize(8.5).fillColor("#374151");
   for (const line of data.customer.addressLines.filter(Boolean)) {
@@ -384,10 +957,8 @@ function drawParties(doc: PDFKit.PDFDocument, data: InvoiceData): number {
     width: sellerWidth,
     align: "right",
   });
-  metaY += 4 + Math.min(
-    doc.heightOfString(data.seller.storeName, { width: sellerWidth }),
-    26,
-  );
+  metaY +=
+    4 + Math.min(doc.heightOfString(data.seller.storeName, { width: sellerWidth }), 26);
 
   return Math.max(leftY, metaY) + 4;
 }
@@ -405,9 +976,14 @@ function drawTableHeader(doc: PDFKit.PDFDocument, cols: Cols, y: number) {
   doc.text("Total", cols.total.x, ty, { width: cols.total.w - 10, align: "right", lineBreak: false });
 }
 
-function drawTotalsAndNotes(doc: PDFKit.PDFDocument, data: InvoiceData, top: number) {
-  /* Left column: thanks / terms / payment info */
-  const leftW = 270;
+function drawTotalsAndNotes(
+  doc: PDFKit.PDFDocument,
+  data: InvoiceData,
+  top: number,
+  kind: CopyKind,
+) {
+  /* Left column: thanks / terms / return rule / payment info */
+  const leftW = 280;
   let ly = top;
 
   doc.font("Bold").fontSize(10).fillColor(TEXT);
@@ -417,23 +993,37 @@ function drawTotalsAndNotes(doc: PDFKit.PDFDocument, data: InvoiceData, top: num
   doc.font("Bold").fontSize(8.5).fillColor(TEXT);
   doc.text("Terms & Conditions", M, ly);
   ly += 12;
+
   doc.font("Regular").fontSize(7.5).fillColor(MUTED);
-  const terms = INVOICE_BRAND.termsText;
-  doc.text(terms, M, ly, { width: leftW });
-  ly += doc.heightOfString(terms, { width: leftW }) + 10;
+  doc.text(INVOICE_BRAND.termsText, M, ly, { width: leftW });
+  ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 6;
+
+  // Highlighted return rule
+  if (INVOICE_BRAND.returnPolicyText) {
+    doc.font("Bold").fontSize(8.5);
+    const textH = doc.heightOfString(INVOICE_BRAND.returnPolicyText, { width: leftW - 22 });
+    const boxH = textH + 12;
+
+    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+    doc.rect(M, ly, 4, boxH).fill(YELLOW);
+
+    doc.fillColor(DARK).font("Bold").fontSize(8.5);
+    doc.text(INVOICE_BRAND.returnPolicyText, M + 14, ly + 6, { width: leftW - 22 });
+    ly += boxH + 10;
+  } else {
+    ly += 4;
+  }
 
   doc.font("Bold").fontSize(8.5).fillColor(TEXT);
   doc.text("Payment Info:", M, ly);
   ly += 12;
   doc.font("Regular").fontSize(7.5).fillColor(MUTED);
-  doc.text(
-    `Status: ${PAYMENT_LABEL[data.paymentStatus] ?? data.paymentStatus}`,
-    M,
-    ly,
-    { width: leftW },
-  );
+  doc.text(`Status: ${PAYMENT_LABEL[data.paymentStatus] ?? data.paymentStatus}`, M, ly, {
+    width: leftW,
+  });
   ly += 10;
   doc.text(`Order: ${data.orderNumber.slice(-10).toUpperCase()}`, M, ly, { width: leftW });
+  ly += 10;
 
   /* Right column: totals */
   const rx = 350;
@@ -463,16 +1053,30 @@ function drawTotalsAndNotes(doc: PDFKit.PDFDocument, data: InvoiceData, top: num
   });
   ry += 26;
 
-  /* Authorised sign */
-  const signY = Math.max(ry, ly) + 52;
-  const signX = rx + 40;
-  doc.lineWidth(0.8).strokeColor(DARK).moveTo(signX, signY).lineTo(PAGE_W - M, signY).stroke();
+  /* Signatures */
+  const signY = Math.max(ry, ly) + 46;
+
+  // Authorised sign (seller side), on both copies
+  const authX = rx + 40;
+  doc.lineWidth(0.8).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
   doc.font("Medium").fontSize(8).fillColor(TEXT);
-  doc.text("Authorised Sign", signX, signY + 4, {
-    width: PAGE_W - M - signX,
+  doc.text("Authorised Sign", authX, signY + 4, {
+    width: PAGE_W - M - authX,
     align: "center",
     lineBreak: false,
   });
+
+  // Customer signature: only on the SELLER copy (the copy the seller keeps)
+  if (kind === "SELLER") {
+    const custEnd = M + 170;
+    doc.lineWidth(0.8).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
+    doc.font("Medium").fontSize(8).fillColor(TEXT);
+    doc.text("Customer Signature", M, signY + 4, {
+      width: custEnd - M,
+      align: "center",
+      lineBreak: false,
+    });
+  }
 }
 
 function drawFooter(
@@ -481,27 +1085,51 @@ function drawFooter(
   pageNumber: number,
   pageCount: number,
 ) {
-  doc.lineWidth(2.2).strokeColor(YELLOW).moveTo(M, FOOTER_TOP).lineTo(PAGE_W - M, FOOTER_TOP).stroke();
+  doc
+    .lineWidth(2.2)
+    .strokeColor(YELLOW)
+    .moveTo(M, FOOTER_TOP)
+    .lineTo(PAGE_W - M, FOOTER_TOP)
+    .stroke();
 
-  const parts: string[] = [];
-  const footerPhone = INVOICE_BRAND.phone || data.seller.phone;
-  const footerAddress = INVOICE_BRAND.address || data.seller.address;
-  if (footerPhone) parts.push(`Phone: ${footerPhone}`);
+  /* Highlighted customer-care number */
+  const phone = INVOICE_BRAND.phone || data.seller.phone || "";
+
+  if (phone) {
+    const phoneText = `${INVOICE_BRAND.phoneLabel}: ${phone}`;
+    doc.font("Bold").fontSize(11);
+    const pillW = doc.widthOfString(phoneText) + 34;
+    const pillX = (PAGE_W - pillW) / 2;
+    const pillY = FOOTER_TOP + 9;
+
+    doc.roundedRect(pillX, pillY, pillW, 21, 10.5).fill(YELLOW);
+    doc.fillColor(DARK).font("Bold").fontSize(11);
+    doc.text(phoneText, pillX, pillY + 5, {
+      width: pillW,
+      align: "center",
+      lineBreak: false,
+    });
+  }
+
+  /* Site name · email · address · website */
+  const parts: string[] = [INVOICE_BRAND.brandName];
   if (INVOICE_BRAND.email) parts.push(INVOICE_BRAND.email);
-  if (footerAddress) parts.push(footerAddress);
+
+  const address = INVOICE_BRAND.address || data.seller.address;
+  if (address) parts.push(address);
   if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
 
-  doc.font("Bold").fontSize(8).fillColor(TEXT);
-  doc.text(parts.join("   |   "), M, FOOTER_TOP + 10, {
+  doc.font("Medium").fontSize(7.5).fillColor(TEXT);
+  doc.text(parts.join("   |   "), M, FOOTER_TOP + 38, {
     width: CONTENT_W,
     align: "center",
-    height: 24,
+    height: 20,
     ellipsis: true,
   });
 
   if (pageCount > 1) {
     doc.font("Regular").fontSize(7.5).fillColor(MUTED);
-    doc.text(`Page ${pageNumber} of ${pageCount}`, M, PAGE_H - 22, {
+    doc.text(`Page ${pageNumber} of ${pageCount}`, M, PAGE_H - 18, {
       width: CONTENT_W,
       align: "center",
       lineBreak: false,
