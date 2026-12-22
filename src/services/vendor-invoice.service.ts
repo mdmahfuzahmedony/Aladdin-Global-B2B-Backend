@@ -37,11 +37,11 @@ export interface InvoiceData {
   total: number;
 }
 
-type CopyKind = "CUSTOMER" | "SELLER";
+type CopyKind = "CUSTOMER" | " ";
 
 /* রিটার্ন পলিসি */
 const RETURN_POLICY_TEXT =
-  "Return policy: Grocery items within 12 hours of delivery. Other products within 3 days of delivery.";
+  "Return policy: Grocery items within 12 hours of delivery and Other products within 3 days of delivery.";
 
 /* ───────────────────────── Fonts & logo ───────────────────────── */
 /*
@@ -190,7 +190,7 @@ export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
         info: {
           Title: `Invoice ${data.invoiceNumber}`,
           Author: data.seller.storeName,
-          Producer: "Aladdin Global B2B",
+          // Producer: "Aladdin Global B2B",
         },
       });
 
@@ -208,12 +208,12 @@ export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
       if (fitsOnHalfPage(doc, data)) {
         /* ───── ONE A4 sheet, two halves ───── */
         drawCompactCopy(doc, data, "CUSTOMER", SHEET_INSET, assets);
-        drawCompactCopy(doc, data, "SELLER", HALF_H + 6, assets);
+        drawCompactCopy(doc, data, " ", HALF_H + 6, assets);
         drawCutLine(doc);
       } else {
         /* ───── Big order: every copy on its own A4 page(s) ───── */
         const ranges: { start: number; end: number }[] = [];
-        const kinds: CopyKind[] = ["CUSTOMER", "SELLER"];
+        const kinds: CopyKind[] = ["CUSTOMER", " "];
 
         kinds.forEach((kind, index) => {
           if (index > 0) doc.addPage();
@@ -424,7 +424,7 @@ function drawCompactCopy(
   const pillH = 15;
   const pillX = qrX - 12 - pillW;
   const pillY = top + 11;
-  if (kind === "SELLER") {
+  if (kind === " ") {
     doc.roundedRect(pillX, pillY, pillW, pillH, 7.5).fill(DARK);
     doc.fillColor("#FFFFFF");
   } else {
@@ -601,17 +601,17 @@ function drawCompactCopy(
   const authX = rx + 30;
   doc.lineWidth(0.7).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
   doc.font("Medium").fontSize(7).fillColor(TEXT);
-  doc.text("Authorised Sign", authX, signY + 3, {
+  doc.text("Customer Signature ", authX, signY + 3, {
     width: PAGE_W - M - authX,
     align: "center",
     lineBreak: false,
   });
 
-  if (kind === "SELLER") {
+  if (kind === " ") {
     const custEnd = M + 150;
     doc.lineWidth(0.7).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
     doc.font("Medium").fontSize(7).fillColor(TEXT);
-    doc.text("Customer Signature", M, signY + 3, {
+    doc.text(" ", M, signY + 3, {
       width: custEnd - M,
       align: "center",
       lineBreak: false,
@@ -829,7 +829,7 @@ function drawHeader(
   const pillY = 44;
   const label = copyLabel(kind);
 
-  if (kind === "SELLER") {
+  if (kind === " ") {
     doc.roundedRect(pillX, pillY, pillW, pillH, 9).fill(DARK);
     doc.fillColor("#FFFFFF");
   } else {
@@ -1030,14 +1030,14 @@ function drawTotalsAndNotes(
   const authX = rx + 40;
   doc.lineWidth(0.8).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
   doc.font("Medium").fontSize(8).fillColor(TEXT);
-  doc.text("Authorised Sign", authX, signY + 4, {
+  doc.text("Sign", authX, signY + 4, {
     width: PAGE_W - M - authX,
     align: "center",
     lineBreak: false,
   });
 
   // Customer signature: only on the SELLER copy (the copy the seller keeps)
-  if (kind === "SELLER") {
+  if (kind === " ") {
     const custEnd = M + 170;
     doc.lineWidth(0.8).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
     doc.font("Medium").fontSize(8).fillColor(TEXT);
