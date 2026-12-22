@@ -942,11 +942,12 @@ export async function trackCustomerOrder(
         })),
       },
     });
-  } catch (error) {
+   } catch (error) {
     console.error("PUBLIC ORDER TRACKING ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Order tracking করতে সমস্যা হয়েছে।",
+      message: "Order tracking করতে সমস্যা হয়েছে।",
     });
   }
+}   // <-- এই ব্র্যাকেটটা যোগ করুন
