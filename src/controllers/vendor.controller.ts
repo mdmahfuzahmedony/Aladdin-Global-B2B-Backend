@@ -143,6 +143,103 @@ export async function getVendorById(req: AuthRequest, res: Response) {
   }
 }
 
+export async function getPublicVendorStore(
+  req: AuthRequest,
+  res: Response
+) {
+  try {
+    const vendorId =
+      typeof req.params.vendorId === "string"
+        ? req.params.vendorId.trim()
+        : "";
+
+    if (!vendorId) {
+      return res.status(400).json({
+        success: false,
+        message: "সঠিক Seller ID দিন।",
+      });
+    }
+
+    const vendor = await prisma.vendor.findUnique({
+      where: { id: vendorId },
+      select: {
+        id: true,
+        storeName: true,
+        businessCategory: true,
+        status: true,
+        location: {
+          select: {
+            division: true,
+            district: true,
+            upazila: true,
+            area: true,
+            fullAddress: true,
+          },
+        },
+        settings: {
+          select: {
+            description: true,
+            logoUrl: true,
+            bannerUrl: true,
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            email: true,
+          },
+        },
+        products: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            category: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
+            pricing: {
+              select: {
+                customerRegularPrice: true,
+                customerSalePrice: true,
+              },
+            },
+            topRatedAttribute: true,
+            newArrivalAttribute: true,
+            flashSaleAttribute: true,
+          },
+        },
+      },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({
+        success: false,
+        message: "এই Seller Store পাওয়া যায়নি।",
+      });
+    }
+
+    const { products, ...store } = vendor;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        vendor: store,
+        products,
+      },
+    });
+  } catch (error: unknown) {
+    console.error("Fetch public vendor store error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Seller-এর প্রোডাক্ট লোড করা যায়নি।",
+    });
+  }
+}
+
 export async function updateVendorStatus(req: AuthRequest, res: Response) {
   try {
     const id = req.params.id;

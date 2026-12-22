@@ -4,6 +4,7 @@ import multer from "multer";
 import {
   getVendors,
   getVendorById,
+  getPublicVendorStore,
   registerVendor,
   updateVendorStatus,
 } from "../controllers/vendor.controller";
@@ -25,6 +26,8 @@ import {
 import { getMyProducts } from "../controllers/Product.controller";
 
 const router = Router();
+
+router.get("/store/:vendorId", getPublicVendorStore);
 
 router.get(
   "/",
