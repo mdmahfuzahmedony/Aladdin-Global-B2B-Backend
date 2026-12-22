@@ -39,6 +39,10 @@ export interface InvoiceData {
 
 type CopyKind = "CUSTOMER" | "SELLER";
 
+/* রিটার্ন পলিসি */
+const RETURN_POLICY_TEXT =
+  "Return policy: Grocery items within 12 hours of delivery. Other products within 3 days of delivery.";
+
 /* ───────────────────────── Fonts & logo ───────────────────────── */
 /*
  * Hind Siliguri supports both Bengali and English letters.
@@ -90,13 +94,11 @@ function findAssetFile(fileName: string): string | null {
 
 interface BrandAssets {
   logo: string | null; // icon (logo.png)
-  wordmark: string | null; // name-as-image (logo-name.png)
 }
 
 function loadBrandAssets(): BrandAssets {
   return {
     logo: findAssetFile(INVOICE_BRAND.logoFile),
-    wordmark: findAssetFile(INVOICE_BRAND.logoNameFile),
   };
 }
 
@@ -124,7 +126,7 @@ const HALF_CONTENT_H = HALF_H - SHEET_INSET - 6;
 const C = {
   tableTop: 132,
   headerH: 18,
-  totalsH: 86,
+  totalsH: 100,
   footerH: 38,
   cols: {
     sl: { x: M, w: 28 },
@@ -241,7 +243,6 @@ export function buildInvoicePdf(data: InvoiceData): Promise<Buffer> {
   });
 }
 
-
 /* ───────────────────────── Shared helpers ───────────────────────── */
 
 interface ImageSize {
@@ -278,25 +279,20 @@ function fitText(doc: PDFKit.PDFDocument, text: string, width: number): string {
 interface BrandBlockOptions {
   iconBox: [number, number];
   iconDiamond: number;
-  wordBox: [number, number];
   nameSize: number;
   tagSize: number;
   nameY: number;
   tagY: number;
-  wordY: number;
 }
 
-/**
- * Logo icon + brand name (image if logo-name.png exists, else text) + tagline.
- * Returns the x where the text starts.
- */
+/** Logo icon + brand name (text) + tagline stretched to the name's width. */
 function drawBrandBlock(
   doc: PDFKit.PDFDocument,
   assets: BrandAssets,
   x: number,
   y: number,
   o: BrandBlockOptions,
-): number {
+) {
   let textX = x;
   let iconDrawn = false;
 
@@ -337,39 +333,21 @@ function drawBrandBlock(
     textX = x + half * 2 + 12;
   }
 
-  let tagY = y + o.tagY;
-  let wordDrawn = false;
+  /* Brand name */
+  doc.fillColor(TEXT).font("Bold").fontSize(o.nameSize);
+  const nameW = doc.widthOfString(INVOICE_BRAND.brandName);
+  doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY, { lineBreak: false });
 
-  if (assets.wordmark) {
-    try {
-      const size = scaledSize(doc, assets.wordmark, o.wordBox);
-      doc.image(assets.wordmark, textX, y + o.wordY, {
-        width: size.width,
-        height: size.height,
-      });
-      tagY = y + o.wordY + size.height + 3;
-      wordDrawn = true;
-    } catch {
-      wordDrawn = false;
-    }
-  }
-
-  if (!wordDrawn) {
-    doc.fillColor(TEXT).font("Bold").fontSize(o.nameSize);
-    doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY, {
-      width: 230,
-      height: o.nameSize + 6,
-      ellipsis: true,
-      lineBreak: false,
-    });
-  }
-
+  /* Slogan */
   if (INVOICE_BRAND.tagline) {
+    const tag: string = INVOICE_BRAND.tagline;
     doc.font("Regular").fontSize(o.tagSize).fillColor(MUTED);
-    doc.text(INVOICE_BRAND.tagline, textX, tagY, { width: 230, lineBreak: false });
+    const gap = Math.max(
+      0,
+      (nameW - doc.widthOfString(tag)) / Math.max(1, tag.length - 1),
+    );
+    doc.text(tag, textX, y + o.tagY, { characterSpacing: gap, lineBreak: false });
   }
-
-  return textX;
 }
 
 /* ───────────────────────── Compact: two copies on ONE A4 ───────────────────────── */
@@ -432,12 +410,10 @@ function drawCompactCopy(
   drawBrandBlock(doc, assets, M, top + 2, {
     iconBox: [42, 34],
     iconDiamond: 30,
-    wordBox: [150, 22],
-    nameSize: 12,
+    nameSize: 15,
     tagSize: 6.5,
-    nameY: 5,
+    nameY: 2,
     tagY: 24,
-    wordY: 2,
   });
 
   const qrSize = 38;
@@ -485,12 +461,9 @@ function drawCompactCopy(
   });
 
   const phoneLine = data.customer.phone ? `Phone: ${data.customer.phone}` : "";
-  const addressLines = [
-    ...data.customer.addressLines
-      .filter(Boolean)
-      .slice(0, phoneLine ? 2 : 3),
-    ...(phoneLine ? [phoneLine] : []),
-  ];
+  const addressLines = data.customer.addressLines
+    .filter(Boolean)
+    .slice(0, phoneLine ? 2 : 3);
 
   doc.font("Regular").fontSize(7.5).fillColor("#374151");
   addressLines.forEach((line, index) => {
@@ -499,6 +472,14 @@ function drawCompactCopy(
       lineBreak: false,
     });
   });
+
+  /* Highlighted phone number */
+  if (phoneLine) {
+    const y = py + 26 + addressLines.length * 10;
+    doc.font("Bold").fontSize(8.5);
+    doc.roundedRect(M, y, doc.widthOfString(phoneLine) + 12, 13, 3).fill(YELLOW_SOFT);
+    doc.fillColor(DARK).text(phoneLine, M + 6, y, { lineBreak: false });
+  }
 
   /* ── Meta (right) ── */
   const labelX = 372;
@@ -584,16 +565,12 @@ function drawCompactCopy(
   doc.text(INVOICE_BRAND.termsText, M, ly, { width: leftW });
   ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 4;
 
-  if (INVOICE_BRAND.returnPolicyText) {
-    doc.font("Bold").fontSize(7.2);
-    const textH = doc.heightOfString(INVOICE_BRAND.returnPolicyText, { width: leftW - 18 });
-    const boxH = textH + 8;
-
-    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
-    doc.rect(M, ly, 3.5, boxH).fill(YELLOW);
-    doc.fillColor(DARK).font("Bold").fontSize(7.2);
-    doc.text(INVOICE_BRAND.returnPolicyText, M + 11, ly + 4, { width: leftW - 18 });
-  }
+  doc.font("Bold").fontSize(7.2);
+  const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 18 }) + 8;
+  doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+  doc.rect(M, ly, 3.5, boxH).fill(YELLOW);
+  doc.fillColor(DARK).font("Bold").fontSize(7.2);
+  doc.text(RETURN_POLICY_TEXT, M + 11, ly + 4, { width: leftW - 18 });
 
   /* ── Totals (right) ── */
   const rx = 360;
@@ -776,7 +753,7 @@ function renderCopy(
   let afterTable = closeBody(rowY, tableBreaks === 0 ? MIN_BODY_HEIGHT : 0);
 
   /* ───── Totals, notes and signatures ───── */
-  const TOTALS_BLOCK_HEIGHT = 225;
+  const TOTALS_BLOCK_HEIGHT = 235;
 
   if (afterTable + TOTALS_BLOCK_HEIGHT > FOOTER_TOP - 6) {
     doc.addPage();
@@ -819,19 +796,14 @@ function drawHeader(
   kind: CopyKind,
   assets: BrandAssets,
 ) {
-  const lx = M;
-  const ly = 36;
-  const textX = drawBrandBlock(doc, assets, lx, ly, {
+  drawBrandBlock(doc, assets, M, 36, {
     iconBox: [58, 46],
     iconDiamond: 36,
-    wordBox: [190, 30],
-    nameSize: 14,
+    nameSize: 18,
     tagSize: 7.5,
-    nameY: 8,
-    tagY: 27,
-    wordY: 3,
+    nameY: 4,
+    tagY: 33,
   });
-  void textX;
 
   /* QR code (top-right) */
   const qrX = PAGE_W - M - QR_SIZE;
@@ -920,9 +892,14 @@ function drawParties(doc: PDFKit.PDFDocument, data: InvoiceData): number {
     doc.text(line, M, leftY, { width: 270 });
     leftY += doc.heightOfString(line, { width: 270 }) + 1;
   }
+
+  /* Highlighted phone number */
   if (data.customer.phone) {
-    doc.text(`Phone: ${data.customer.phone}`, M, leftY + 1, { width: 270 });
-    leftY += 13;
+    const text = `Phone: ${data.customer.phone}`;
+    doc.font("Bold").fontSize(9.5);
+    doc.roundedRect(M, leftY + 2, doc.widthOfString(text) + 12, 16, 3).fill(YELLOW_SOFT);
+    doc.fillColor(DARK).text(text, M + 6, leftY + 2, { lineBreak: false });
+    leftY += 20;
   }
 
   // Right: invoice meta
@@ -999,20 +976,13 @@ function drawTotalsAndNotes(
   ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 6;
 
   // Highlighted return rule
-  if (INVOICE_BRAND.returnPolicyText) {
-    doc.font("Bold").fontSize(8.5);
-    const textH = doc.heightOfString(INVOICE_BRAND.returnPolicyText, { width: leftW - 22 });
-    const boxH = textH + 12;
-
-    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
-    doc.rect(M, ly, 4, boxH).fill(YELLOW);
-
-    doc.fillColor(DARK).font("Bold").fontSize(8.5);
-    doc.text(INVOICE_BRAND.returnPolicyText, M + 14, ly + 6, { width: leftW - 22 });
-    ly += boxH + 10;
-  } else {
-    ly += 4;
-  }
+  doc.font("Bold").fontSize(8.5);
+  const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 22 }) + 12;
+  doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+  doc.rect(M, ly, 4, boxH).fill(YELLOW);
+  doc.fillColor(DARK).font("Bold").fontSize(8.5);
+  doc.text(RETURN_POLICY_TEXT, M + 14, ly + 6, { width: leftW - 22 });
+  ly += boxH + 10;
 
   doc.font("Bold").fontSize(8.5).fillColor(TEXT);
   doc.text("Payment Info:", M, ly);
