@@ -565,12 +565,15 @@ function drawCompactCopy(
   doc.text(INVOICE_BRAND.termsText, M, ly, { width: leftW });
   ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 4;
 
-  doc.font("Bold").fontSize(7.2);
-  const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 18 }) + 8;
-  doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
-  doc.rect(M, ly, 3.5, boxH).fill(YELLOW);
-  doc.fillColor(DARK).font("Bold").fontSize(7.2);
-  doc.text(RETURN_POLICY_TEXT, M + 11, ly + 4, { width: leftW - 18 });
+  // Return policy is shown only on the CUSTOMER copy, not on the SELLER copy.
+  if (kind === "CUSTOMER") {
+    doc.font("Bold").fontSize(7.2);
+    const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 18 }) + 8;
+    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+    doc.rect(M, ly, 3.5, boxH).fill(YELLOW);
+    doc.fillColor(DARK).font("Bold").fontSize(7.2);
+    doc.text(RETURN_POLICY_TEXT, M + 11, ly + 4, { width: leftW - 18 });
+  }
 
   /* ── Totals (right) ── */
   const rx = 360;
@@ -641,7 +644,7 @@ function drawCompactCopy(
   if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
 
   doc.font("Medium").fontSize(7).fillColor(TEXT);
-  doc.text(fitText(doc, parts.join("   |   "), CONTENT_W), M, fy + 26, {
+  doc.text(fitText(doc, parts.join("   "), CONTENT_W), M, fy + 26, {
     width: CONTENT_W,
     align: "center",
     lineBreak: false,
@@ -975,14 +978,16 @@ function drawTotalsAndNotes(
   doc.text(INVOICE_BRAND.termsText, M, ly, { width: leftW });
   ly += doc.heightOfString(INVOICE_BRAND.termsText, { width: leftW }) + 6;
 
-  // Highlighted return rule
-  doc.font("Bold").fontSize(8.5);
-  const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 22 }) + 12;
-  doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
-  doc.rect(M, ly, 4, boxH).fill(YELLOW);
-  doc.fillColor(DARK).font("Bold").fontSize(8.5);
-  doc.text(RETURN_POLICY_TEXT, M + 14, ly + 6, { width: leftW - 22 });
-  ly += boxH + 10;
+  // Return policy is shown only on the CUSTOMER copy, not on the SELLER copy.
+  if (kind === "CUSTOMER") {
+    doc.font("Bold").fontSize(8.5);
+    const boxH = doc.heightOfString(RETURN_POLICY_TEXT, { width: leftW - 22 }) + 12;
+    doc.rect(M, ly, leftW, boxH).fill(YELLOW_SOFT);
+    doc.rect(M, ly, 4, boxH).fill(YELLOW);
+    doc.fillColor(DARK).font("Bold").fontSize(8.5);
+    doc.text(RETURN_POLICY_TEXT, M + 14, ly + 6, { width: leftW - 22 });
+    ly += boxH + 10;
+  }
 
   doc.font("Bold").fontSize(8.5).fillColor(TEXT);
   doc.text("Payment Info:", M, ly);
@@ -1090,7 +1095,7 @@ function drawFooter(
   if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
 
   doc.font("Medium").fontSize(7.5).fillColor(TEXT);
-  doc.text(parts.join("   |   "), M, FOOTER_TOP + 38, {
+  doc.text(parts.join("   "), M, FOOTER_TOP + 38, {
     width: CONTENT_W,
     align: "center",
     height: 20,
