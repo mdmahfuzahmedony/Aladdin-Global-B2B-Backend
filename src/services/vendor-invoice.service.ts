@@ -336,7 +336,7 @@ function drawBrandBlock(
   /* Brand name */
   doc.fillColor(TEXT).font("Bold").fontSize(o.nameSize);
   const nameW = doc.widthOfString(INVOICE_BRAND.brandName);
-  doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY, { lineBreak: false });
+  doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY);
 
   /* Slogan */
   if (INVOICE_BRAND.tagline) {
