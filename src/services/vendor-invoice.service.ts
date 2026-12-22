@@ -615,6 +615,29 @@ function drawCompactCopy(
   doc.text("Total:", rx + 8, ry + 5, { width: 60, lineBreak: false });
   doc.text(money(data.total), rx + 66, ry + 5, { width: rw - 74, align: "right", lineBreak: false });
 
+  /* ── Signatures ── */
+  const signY = totalsTop + C.totalsH - 14;
+
+  const authX = rx + 30;
+  doc.lineWidth(0.7).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
+  doc.font("Medium").fontSize(7).fillColor(TEXT);
+  doc.text("Customer Signature ", authX, signY + 3, {
+    width: PAGE_W - M - authX,
+    align: "center",
+    lineBreak: false,
+  });
+
+  if (kind === " ") {
+    const custEnd = M + 150;
+    doc.lineWidth(0.7).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
+    doc.font("Medium").fontSize(7).fillColor(TEXT);
+    doc.text(" ", M, signY + 3, {
+      width: custEnd - M,
+      align: "center",
+      lineBreak: false,
+    });
+  }
+
   /* ── Footer of this half ── */
   const fy = bottom - C.footerH;
   doc.lineWidth(1.6).strokeColor(YELLOW).moveTo(M, fy).lineTo(PAGE_W - M, fy).stroke();
@@ -638,7 +661,7 @@ function drawCompactCopy(
   if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
 
   doc.font("Medium").fontSize(7).fillColor(TEXT);
-  doc.text(fitText(doc, parts.join("  ||  "), CONTENT_W), M, fy + 26, {
+  doc.text(fitText(doc, parts.join("   "), CONTENT_W), M, fy + 26, {
     width: CONTENT_W,
     align: "center",
     lineBreak: false,
@@ -1022,7 +1045,30 @@ function drawTotalsAndNotes(
   });
   ry += 26;
 
+  /* Signatures */
+  const signY = Math.max(ry, ly) + 46;
 
+  // Authorised sign (seller side), on both copies
+  const authX = rx + 40;
+  doc.lineWidth(0.8).strokeColor(DARK).moveTo(authX, signY).lineTo(PAGE_W - M, signY).stroke();
+  doc.font("Medium").fontSize(8).fillColor(TEXT);
+  doc.text("Sign", authX, signY + 4, {
+    // width: PAGE_W - M - authX,
+    align: "center",
+    lineBreak: false,
+  });
+
+  // Customer signature: only on the SELLER copy (the copy the seller keeps)
+  if (kind === " ") {
+    const custEnd = M + 170;
+    doc.lineWidth(0.8).strokeColor(DARK).moveTo(M, signY).lineTo(custEnd, signY).stroke();
+    doc.font("Medium").fontSize(8).fillColor(TEXT);
+    doc.text("Customer Signature", M, signY + 4, {
+      width: custEnd - M,
+      align: "center",
+      lineBreak: false,
+    });
+  }
 }
 
 function drawFooter(
@@ -1066,7 +1112,7 @@ function drawFooter(
   if (INVOICE_BRAND.website) parts.push(INVOICE_BRAND.website);
 
   doc.font("Medium").fontSize(7.5).fillColor(TEXT);
-  doc.text(parts.join("  ||  "), M, FOOTER_TOP + 38, {
+  doc.text(parts.join("   "), M, FOOTER_TOP + 38, {
     width: CONTENT_W,
     align: "center",
     height: 20,
