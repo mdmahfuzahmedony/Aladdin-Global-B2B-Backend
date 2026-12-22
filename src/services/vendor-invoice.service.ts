@@ -333,10 +333,30 @@ function drawBrandBlock(
     textX = x + half * 2 + 12;
   }
 
-  /* Brand name */
-  doc.fillColor(TEXT).font("Bold").fontSize(o.nameSize);
-  const nameW = doc.widthOfString(INVOICE_BRAND.brandName);
-  doc.text(INVOICE_BRAND.brandName, textX, y + o.nameY);
+  /* Brand name: keep the original logo/icon and highlight only B2B in yellow. */
+  doc.font("Bold").fontSize(o.nameSize);
+  const brandName: string = INVOICE_BRAND.brandName;
+  const b2bIndex = brandName.toUpperCase().lastIndexOf("B2B");
+  const nameW = doc.widthOfString(brandName);
+
+  if (b2bIndex >= 0) {
+    const beforeB2B = brandName.slice(0, b2bIndex);
+    const b2bText = brandName.slice(b2bIndex, b2bIndex + 3);
+    const afterB2B = brandName.slice(b2bIndex + 3);
+    let brandX = textX;
+
+    if (beforeB2B) {
+      doc.fillColor(TEXT).text(beforeB2B, brandX, y + o.nameY, { lineBreak: false });
+      brandX += doc.widthOfString(beforeB2B);
+    }
+    doc.fillColor(YELLOW).text(b2bText, brandX, y + o.nameY, { lineBreak: false });
+    brandX += doc.widthOfString(b2bText);
+    if (afterB2B) {
+      doc.fillColor(TEXT).text(afterB2B, brandX, y + o.nameY, { lineBreak: false });
+    }
+  } else {
+    doc.fillColor(TEXT).text(brandName, textX, y + o.nameY, { lineBreak: false });
+  }
 
   /* Slogan */
   if (INVOICE_BRAND.tagline) {
