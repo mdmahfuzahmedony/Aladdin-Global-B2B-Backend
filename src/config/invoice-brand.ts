@@ -16,7 +16,7 @@ export const INVOICE_BRAND = {
   logoNameFile: "logo-name.png",
 
   // Shown big, next to the logo (top-left of the invoice)
-  brandName: "Aladdin Global B2B",
+  brandName: "",
 
   // Small grey line under the brand name
   tagline: "One Platform, Every Solution",

@@ -485,9 +485,9 @@ function drawCompactCopy(
   const labelX = 372;
   const valueW = PAGE_W - M - labelX - 46;
   const meta: [string, string][] = [
-    ["Invoice#", data.invoiceNumber],
+    ["Invoice No", data.invoiceNumber],
     ["Date", formatDate(data.issueDate)],
-    ["Order#", data.orderNumber.slice(-10).toUpperCase()],
+    ["Order ID", data.orderNumber.slice(-10).toUpperCase()],
     ["Payment", PAYMENT_LABEL[data.paymentStatus] ?? data.paymentStatus],
     [INVOICE_BRAND.soldByLabel, data.seller.storeName],
   ];
