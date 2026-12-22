@@ -83,11 +83,22 @@ function findFontsDir(): string {
 }
 
 function findAssetFile(fileName: string): string | null {
-  if (!fileName) return null;
+  // Prefer the exact path configured by the project, then try common logo locations.
+  const candidates = [
+    fileName,
+    "logo.png",
+    "invoice-logo.png",
+    path.join("images", "logo.png"),
+    path.join("logos", "logo.png"),
+    path.join("public", "logo.png"),
+    path.join("assets", "logo.png"),
+  ].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
 
   for (const dir of assetDirs()) {
-    const file = path.join(dir, fileName);
-    if (fs.existsSync(file)) return file;
+    for (const candidate of candidates) {
+      const file = path.isAbsolute(candidate) ? candidate : path.join(dir, candidate);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
+    }
   }
   return null;
 }
@@ -311,26 +322,9 @@ function drawBrandBlock(
   }
 
   if (!iconDrawn) {
-    const half = o.iconDiamond * 0.42;
-    const cx = x + half + 1;
-    const cy = y + o.iconBox[1] / 2;
-
-    doc
-      .lineWidth(2)
-      .strokeColor(DARK)
-      .polygon([cx, cy - half], [cx + half, cy], [cx, cy + half], [cx - half, cy])
-      .stroke();
-    doc
-      .fillColor(DARK)
-      .polygon(
-        [cx, cy - half * 0.45],
-        [cx + half * 0.45, cy],
-        [cx, cy + half * 0.45],
-        [cx - half * 0.45, cy],
-      )
-      .fill();
-
-    textX = x + half * 2 + 12;
+    // Do not replace the company's logo with a decorative diamond.
+    // Keep the original text alignment when the logo asset is temporarily unavailable.
+    textX = x + o.iconBox[0] + 10;
   }
 
   /* Brand name: keep the original logo/icon and highlight only B2B in yellow. */
