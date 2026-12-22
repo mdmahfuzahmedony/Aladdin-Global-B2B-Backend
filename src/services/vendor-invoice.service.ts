@@ -127,6 +127,9 @@ const TEXT = "#1F2430";
 const MUTED = "#6B7280";
 const ROW_ALT = "#F1F2F4";
 
+// Printed on both CUSTOMER and SELLER invoice copies.
+const INVOICE_BRAND_NAME = "Aladdin Global B2B";
+
 const FOOTER_TOP = PAGE_H - 76;
 const QR_SIZE = 52;
 const HALF_H = PAGE_H / 2;
@@ -329,7 +332,7 @@ function drawBrandBlock(
 
   /* Brand name: keep the original logo/icon and highlight only B2B in yellow. */
   doc.font("Bold").fontSize(o.nameSize);
-  const brandName: string = INVOICE_BRAND.brandName;
+  const brandName: string = INVOICE_BRAND_NAME;
   const b2bIndex = brandName.toUpperCase().lastIndexOf("B2B");
   const nameW = doc.widthOfString(brandName);
 
@@ -651,7 +654,7 @@ function drawCompactCopy(
     doc.text(phoneText, x, fy + 9, { width: w, align: "center", lineBreak: false });
   }
 
-  const parts: string[] = [INVOICE_BRAND.brandName];
+  const parts: string[] = [INVOICE_BRAND_NAME];
   if (INVOICE_BRAND.email) parts.push(INVOICE_BRAND.email);
   const address = INVOICE_BRAND.address || data.seller.address;
   if (address) parts.push(address);
@@ -1101,7 +1104,7 @@ function drawFooter(
   }
 
   /* Site name · email · address · website */
-  const parts: string[] = [INVOICE_BRAND.brandName];
+  const parts: string[] = [INVOICE_BRAND_NAME];
   if (INVOICE_BRAND.email) parts.push(INVOICE_BRAND.email);
 
   const address = INVOICE_BRAND.address || data.seller.address;
