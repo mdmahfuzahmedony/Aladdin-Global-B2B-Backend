@@ -1,641 +1,17 @@
 
-// import { Request, Response } from "express";
-
-// import { prisma } from "../../config/prisma";
-
-// import { AuthRequest } from "../../middleware/auth-middleware";
-
-// import { createActivity } from "../../services/activity-service";
-
-// // =====================================================
-// // GET ALL BANNERS
-// // =====================================================
-
-// export const getBanners = async (
-//   req: AuthRequest,
-//   res: Response
-// ) => {
-//   try {
-//     const banners = await prisma.banner.findMany({
-//       include: {
-//         placement: true,
-//       },
-//       orderBy: [
-//         {
-//           sortOrder: "asc",
-//         },
-//         {
-//           createdAt: "desc",
-//         },
-//       ],
-//     });
-
-//     return res.status(200).json({
-//       success: true,
-//       data: banners,
-//     });
-//   } catch (error: any) {
-//     console.error("GET BANNERS ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to fetch banners",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-// // =====================================================
-// // GET BANNER BY ID
-// // =====================================================
-
-// export const getBannerById = async (
-//   req: AuthRequest,
-//   res: Response
-// ) => {
-//   try {
-//     const id = String(req.params.id);
-
-//     const banner = await prisma.banner.findUnique({
-//       where: {
-//         id,
-//       },
-//       include: {
-//         placement: true,
-//       },
-//     });
-
-//     if (!banner) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Banner not found",
-//       });
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       data: banner,
-//     });
-//   } catch (error: any) {
-//     console.error("GET BANNER BY ID ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to fetch banner",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-// // =====================================================
-// // CREATE BANNER
-// // =====================================================
-
-// export const createBanner = async (
-//   req: AuthRequest,
-//   res: Response
-// ) => {
-//   try {
-//     const {
-//       name,
-//       image,
-//       link,
-//       placementKey,
-//       status,
-//       startDate,
-//       endDate,
-//       sortOrder,
-//     } = req.body;
-
-//     // -------------------------------------------------
-//     // VALIDATION
-//     // -------------------------------------------------
-
-//     if (!name || !image || !placementKey) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Name, image and placement are required",
-//       });
-//     }
-
-//     // -------------------------------------------------
-//     // CHECK PLACEMENT
-//     // -------------------------------------------------
-
-//    console.log("Received placementKey:", placementKey);
-
-// const placement =
-//   await prisma.bannerPlacementConfig.findUnique({
-//     where: {
-//       key: placementKey,
-//     },
-//   });
-
-// console.log("Found placement:", placement);
-
-//     if (!placement) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Invalid banner placement",
-//       });
-//     }
-
-//     // -------------------------------------------------
-//     // CREATE BANNER
-//     // -------------------------------------------------
-
-//     const banner = await prisma.banner.create({
-//       data: {
-//         name: String(name).trim(),
-
-//         image: String(image).trim(),
-
-//         link: link ? String(link).trim() : "",
-
-//         placementKey,
-
-//         status:
-//           status === "INACTIVE"
-//             ? "INACTIVE"
-//             : "ACTIVE",
-
-//         startDate: startDate
-//           ? new Date(startDate)
-//           : null,
-
-//         endDate: endDate
-//           ? new Date(endDate)
-//           : null,
-
-//         sortOrder:
-//           sortOrder !== undefined
-//             ? Number(sortOrder)
-//             : 0,
-//       },
-
-//       include: {
-//         placement: true,
-//       },
-//     });
-
-//     // -------------------------------------------------
-//     // ACTIVITY LOG
-//     // -------------------------------------------------
-
-//     await createActivity({
-//       userId: req.user?.id,
-
-//       action: "CREATE",
-
-//       title: "Added new banner",
-
-//       description: `Banner "${banner.name}" was added`,
-
-//       entityId: banner.id,
-
-//       entityType: "BANNER",
-//     });
-
-//     return res.status(201).json({
-//       success: true,
-
-//       message: "Banner created successfully",
-
-//       data: banner,
-//     });
-//   } catch (error: any) {
-//     console.error("CREATE BANNER ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-
-//       message: "Failed to create banner",
-
-//       error: error?.message,
-//     });
-//   }
-// };
-
-// // =====================================================
-// // UPDATE BANNER
-// // =====================================================
-
-// export const updateBanner = async (
-//   req: AuthRequest,
-//   res: Response
-// ) => {
-//   try {
-//     const id = String(req.params.id);
-
-//     const {
-//       name,
-//       image,
-//       link,
-//       placementKey,
-//       status,
-//       startDate,
-//       endDate,
-//       sortOrder,
-//     } = req.body;
-
-//     // -------------------------------------------------
-//     // CHECK EXISTING BANNER
-//     // -------------------------------------------------
-
-//     const existingBanner =
-//       await prisma.banner.findUnique({
-//         where: {
-//           id,
-//         },
-//       });
-
-//     if (!existingBanner) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Banner not found",
-//       });
-//     }
-
-//     // -------------------------------------------------
-//     // CHECK PLACEMENT IF PROVIDED
-//     // -------------------------------------------------
-
-//     if (placementKey) {
-//       const placement =
-//         await prisma.bannerPlacementConfig.findUnique({
-//           where: {
-//             key: placementKey,
-//           },
-//         });
-
-//       if (!placement) {
-//         return res.status(400).json({
-//           success: false,
-//           message: "Invalid banner placement",
-//         });
-//       }
-//     }
-
-//     // -------------------------------------------------
-//     // UPDATE DATA
-//     // -------------------------------------------------
-
-//     const updateData: any = {};
-
-//     if (name !== undefined) {
-//       updateData.name = String(name).trim();
-//     }
-
-//     if (image !== undefined) {
-//       updateData.image = String(image).trim();
-//     }
-
-//     if (link !== undefined) {
-//       updateData.link = String(link).trim();
-//     }
-
-//     if (placementKey !== undefined) {
-//       updateData.placementKey = placementKey;
-//     }
-
-//     if (status !== undefined) {
-//       updateData.status =
-//         status === "INACTIVE"
-//           ? "INACTIVE"
-//           : "ACTIVE";
-//     }
-
-//     if (startDate !== undefined) {
-//       updateData.startDate = startDate
-//         ? new Date(startDate)
-//         : null;
-//     }
-
-//     if (endDate !== undefined) {
-//       updateData.endDate = endDate
-//         ? new Date(endDate)
-//         : null;
-//     }
-
-//     if (sortOrder !== undefined) {
-//       updateData.sortOrder = Number(sortOrder);
-//     }
-
-//     // -------------------------------------------------
-//     // UPDATE BANNER
-//     // -------------------------------------------------
-
-//     const banner = await prisma.banner.update({
-//       where: {
-//         id,
-//       },
-
-//       data: updateData,
-
-//       include: {
-//         placement: true,
-//       },
-//     });
-
-//     // -------------------------------------------------
-//     // ACTIVITY LOG
-//     // -------------------------------------------------
-
-//     await createActivity({
-//       userId: req.user?.id,
-
-//       action: "UPDATE",
-
-//       title: "Updated banner",
-
-//       description: `Banner "${banner.name}" was updated`,
-
-//       entityId: banner.id,
-
-//       entityType: "BANNER",
-//     });
-
-//     return res.status(200).json({
-//       success: true,
-
-//       message: "Banner updated successfully",
-
-//       data: banner,
-//     });
-//   } catch (error: any) {
-//     console.error("UPDATE BANNER ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-
-//       message: "Failed to update banner",
-
-//       error: error?.message,
-//     });
-//   }
-// };
-
-// // =====================================================
-// // DELETE BANNER
-// // =====================================================
-
-// export const deleteBanner = async (
-//   req: AuthRequest,
-//   res: Response
-// ) => {
-//   try {
-//     const id = String(req.params.id);
-
-//     // CHECK EXISTING BANNER
-//     const banner = await prisma.banner.findUnique({
-//       where: { id },
-//     });
-
-//     if (!banner) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Banner not found",
-//       });
-//     }
-
-//     // DELETE BANNER
-//     await prisma.banner.delete({
-//       where: { id },
-//     });
-
-//     // ACTIVITY LOG
-//     await createActivity({
-//       userId: req.user?.id,
-//       action: "DELETE",
-//       title: "Deleted banner",
-//       description: `Banner "${banner.name}" was deleted`,
-//       entityId: banner.id,
-//       entityType: "BANNER",
-//     });
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Banner deleted successfully",
-//     });
-//   } catch (error: any) {
-//     console.error("DELETE BANNER ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to delete banner",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-// // =====================================================
-// // GET PUBLIC TOP BANNERS
-// // =====================================================
-
-// // =====================================================
-// // GET PUBLIC TOP BANNERS
-// // =====================================================
-
-// export const getPublicTopBanner = async (
-//   req: Request,
-//   res: Response
-// ) => {
-//   try {
-//     const now = new Date();
-
-//     // প্রথমে TOP_BANNER-এর সব রেকর্ড খুঁজবে
-//     const allTopBanners = await prisma.banner.findMany({
-//       where: {
-//         placementKey: "TOP_BANNER",
-//       },
-//       include: {
-//         placement: true,
-//       },
-//       orderBy: [
-//         { sortOrder: "asc" },
-//         { createdAt: "desc" },
-//       ],
-//     });
-
-//     console.log("ALL TOP BANNERS:", allTopBanners);
-
-//     // Active এবং date অনুযায়ী Filter
-//     const banners = allTopBanners.filter((banner) => {
-//       const isActive = banner.status === "ACTIVE";
-
-//       const isStarted =
-//         !banner.startDate || banner.startDate <= now;
-
-//       const isNotExpired =
-//         !banner.endDate || banner.endDate >= now;
-
-//       return isActive && isStarted && isNotExpired;
-//     });
-
-//     console.log("PUBLIC TOP BANNERS:", banners.length);
-
-//     return res.status(200).json({
-//       success: true,
-//       total: allTopBanners.length,
-//       count: banners.length,
-//       banners,
-//     });
-//   } catch (error: any) {
-//     console.error("GET PUBLIC TOP BANNERS ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Top banner load করতে সমস্যা হয়েছে",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-
-// // =====================================================
-// // GET PUBLIC HOMEPAGE HERO BANNERS
-// // =====================================================
-
-
-// export const getPublicHomepageHero = async (
-//   req: Request,
-//   res: Response
-// ) => {
-//   try {
-//     const banners = await prisma.banner.findMany({
-//       where: {
-//         placementKey: "HOMEPAGE_HERO",
-//         status: "ACTIVE",
-//       },
-//       orderBy: [
-//         { sortOrder: "asc" },
-//         { createdAt: "desc" },
-//       ],
-//     });
-
-//     console.log(
-//       "HOMEPAGE HERO BANNERS:",
-//       banners.length,
-//       banners.map((banner) => ({
-//         id: banner.id,
-//         name: banner.name,
-//         placementKey: banner.placementKey,
-//         status: banner.status,
-//         image: banner.image,
-//       }))
-//     );
-
-//     return res.status(200).json({
-//       success: true,
-//       count: banners.length,
-//       banners,
-//     });
-//   } catch (error: any) {
-//     console.error(
-//       "GET PUBLIC HOMEPAGE HERO ERROR:",
-//       error
-//     );
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Homepage hero banner load করতে সমস্যা হয়েছে",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-
-// export const getPublicBannersByPlacement = async (
-//   req: Request,
-//   res: Response
-// ) => {
-//   try {
-//     const placement = String(req.params.placement ?? "")
-//       .trim()
-//       .toUpperCase()
-//       .replace(/-/g, "_")
-//       .replace(/\s+/g, "_");
-
-//     const allowedPlacements = [
-//       "FLASH_SALE",
-//       "NEW_ARRIVALS",
-//       "BEST_SELLERS",
-//       "FEATURED_PRODUCTS",
-//       "TOP_RATED_PRODUCTS",
-//     ];
-
-//     if (!allowedPlacements.includes(placement)) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Invalid banner placement",
-//         receivedPlacement: placement,
-//       });
-//     }
-
-//     // সব Banner রেকর্ড পরীক্ষা
-//     const allBanners = await prisma.banner.findMany({
-//       select: {
-//         id: true,
-//         name: true,
-//         placementKey: true,
-//         status: true,
-//         startDate: true,
-//         endDate: true,
-//       },
-//     });
-
-//     console.log("ALL BANNERS:", allBanners);
-//     console.log("REQUESTED PLACEMENT:", placement);
-
-//     // প্রথমে শুধু Placement Key দিয়ে খোঁজা
-//     const banners = await prisma.banner.findMany({
-//       where: {
-//         placementKey: placement,
-//       },
-//       orderBy: [
-//         { sortOrder: "asc" },
-//         { createdAt: "desc" },
-//       ],
-//       include: {
-//         placement: true,
-//       },
-//     });
-
-//     console.log("MATCHING BANNER COUNT:", banners.length);
-
-//     return res.status(200).json({
-//       success: true,
-//       requestedPlacement: placement,
-//       databaseBannerCount: allBanners.length,
-//       count: banners.length,
-//       banners,
-//     });
-//   } catch (error: any) {
-//     console.error("GET PUBLIC BANNERS ERROR:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to fetch banners",
-//       error: error?.message,
-//     });
-//   }
-// };
-
-
-
 import { Request, Response } from "express";
+import { Prisma } from "@prisma/client";
+
 
 import { prisma } from "../../config/prisma";
-
 import { AuthRequest } from "../../middleware/auth-middleware";
-
 import { createActivity } from "../../services/activity-service";
 
 // =====================================================
 // HELPERS
 // =====================================================
 
-// Active + schedule (startDate / endDate) check
+// Check banner status and schedule
 const isLiveBanner = (
   banner: {
     status: string;
@@ -643,7 +19,7 @@ const isLiveBanner = (
     endDate: Date | null;
   },
   now: Date,
-) => {
+): boolean => {
   const isActive = banner.status === "ACTIVE";
   const isStarted = !banner.startDate || banner.startDate <= now;
   const isNotExpired = !banner.endDate || banner.endDate >= now;
@@ -651,20 +27,52 @@ const isLiveBanner = (
   return isActive && isStarted && isNotExpired;
 };
 
-const cleanOptionalUrl = (value: unknown) =>
-  value ? String(value).trim() || null : null;
+// Clean optional image URL
+const cleanOptionalUrl = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null;
+
+  const cleaned = String(value).trim();
+  return cleaned || null;
+};
+
+// Get next serial for a placement
+const getNextSortOrder = async (
+  tx: Prisma.TransactionClient,
+  placementKey: string,
+): Promise<number> => {
+  const lastBanner = await tx.banner.findFirst({
+    where: {
+      placementKey,
+    },
+    orderBy: {
+      sortOrder: "desc",
+    },
+    select: {
+      sortOrder: true,
+    },
+  });
+
+  return (lastBanner?.sortOrder ?? 0) + 1;
+};
 
 // =====================================================
 // GET ALL BANNERS (ADMIN)
 // =====================================================
 
-export const getBanners = async (req: AuthRequest, res: Response) => {
+export const getBanners = async (
+  req: AuthRequest,
+  res: Response,
+) => {
   try {
     const banners = await prisma.banner.findMany({
       include: {
         placement: true,
       },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      orderBy: [
+        { placementKey: "asc" },
+        { sortOrder: "asc" },
+        { createdAt: "desc" },
+      ],
     });
 
     return res.status(200).json({
@@ -686,7 +94,10 @@ export const getBanners = async (req: AuthRequest, res: Response) => {
 // GET BANNER BY ID
 // =====================================================
 
-export const getBannerById = async (req: AuthRequest, res: Response) => {
+export const getBannerById = async (
+  req: AuthRequest,
+  res: Response,
+) => {
   try {
     const id = String(req.params.id);
 
@@ -723,7 +134,10 @@ export const getBannerById = async (req: AuthRequest, res: Response) => {
 // CREATE BANNER
 // =====================================================
 
-export const createBanner = async (req: AuthRequest, res: Response) => {
+export const createBanner = async (
+  req: AuthRequest,
+  res: Response,
+) => {
   try {
     const {
       name,
@@ -738,7 +152,13 @@ export const createBanner = async (req: AuthRequest, res: Response) => {
     } = req.body;
 
     // VALIDATION
-    if (!name || !image || !placementKey) {
+    if (
+      !name ||
+      !String(name).trim() ||
+      !image ||
+      !String(image).trim() ||
+      !placementKey
+    ) {
       return res.status(400).json({
         success: false,
         message: "Name, image and placement are required",
@@ -748,7 +168,7 @@ export const createBanner = async (req: AuthRequest, res: Response) => {
     // CHECK PLACEMENT
     const placement = await prisma.bannerPlacementConfig.findUnique({
       where: {
-        key: placementKey,
+        key: String(placementKey),
       },
     });
 
@@ -759,31 +179,40 @@ export const createBanner = async (req: AuthRequest, res: Response) => {
       });
     }
 
+    // VALIDATE CUSTOM SERIAL
+    if (
+      sortOrder !== undefined &&
+      (!Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 1)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Sort order must be a positive integer",
+      });
+    }
+
     // CREATE BANNER
-    const banner = await prisma.banner.create({
-      data: {
-        name: String(name).trim(),
+    const banner = await prisma.$transaction(async (tx) => {
+      const nextSortOrder =
+        sortOrder !== undefined
+          ? Number(sortOrder)
+          : await getNextSortOrder(tx, String(placementKey));
 
-        image: String(image).trim(),
-
-        mobileImage: cleanOptionalUrl(mobileImage),
-
-        link: link ? String(link).trim() : "",
-
-        placementKey,
-
-        status: status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
-
-        startDate: startDate ? new Date(startDate) : null,
-
-        endDate: endDate ? new Date(endDate) : null,
-
-        sortOrder: sortOrder !== undefined ? Number(sortOrder) : 0,
-      },
-
-      include: {
-        placement: true,
-      },
+      return tx.banner.create({
+        data: {
+          name: String(name).trim(),
+          image: String(image).trim(),
+          mobileImage: cleanOptionalUrl(mobileImage),
+          link: link ? String(link).trim() : "",
+          placementKey: String(placementKey),
+          status: status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+          startDate: startDate ? new Date(startDate) : null,
+          endDate: endDate ? new Date(endDate) : null,
+          sortOrder: nextSortOrder,
+        },
+        include: {
+          placement: true,
+        },
+      });
     });
 
     // ACTIVITY LOG
@@ -816,7 +245,10 @@ export const createBanner = async (req: AuthRequest, res: Response) => {
 // UPDATE BANNER
 // =====================================================
 
-export const updateBanner = async (req: AuthRequest, res: Response) => {
+export const updateBanner = async (
+  req: AuthRequest,
+  res: Response,
+) => {
   try {
     const id = String(req.params.id);
 
@@ -832,81 +264,100 @@ export const updateBanner = async (req: AuthRequest, res: Response) => {
       sortOrder,
     } = req.body;
 
-    // CHECK EXISTING BANNER
-    const existingBanner = await prisma.banner.findUnique({
-      where: { id },
-    });
-
-    if (!existingBanner) {
-      return res.status(404).json({
+    // VALIDATE CUSTOM SERIAL
+    if (
+      sortOrder !== undefined &&
+      (!Number.isInteger(Number(sortOrder)) || Number(sortOrder) < 1)
+    ) {
+      return res.status(400).json({
         success: false,
-        message: "Banner not found",
+        message: "Sort order must be a positive integer",
       });
     }
 
-    // CHECK PLACEMENT IF PROVIDED
-    if (placementKey) {
-      const placement = await prisma.bannerPlacementConfig.findUnique({
-        where: {
-          key: placementKey,
+    // UPDATE BANNER TRANSACTION
+    const banner = await prisma.$transaction(async (tx) => {
+      const existingBanner = await tx.banner.findUnique({
+        where: { id },
+      });
+
+      if (!existingBanner) {
+        throw new Error("Banner not found");
+      }
+
+      const targetPlacement =
+        placementKey !== undefined
+          ? String(placementKey)
+          : existingBanner.placementKey;
+
+      // CHECK PLACEMENT
+      if (placementKey !== undefined) {
+        const placement = await tx.bannerPlacementConfig.findUnique({
+          where: {
+            key: targetPlacement,
+          },
+        });
+
+        if (!placement) {
+          throw new Error("Invalid banner placement");
+        }
+      }
+
+      const updateData: any = {};
+
+      if (name !== undefined) {
+        updateData.name = String(name).trim();
+      }
+
+      if (image !== undefined) {
+        updateData.image = String(image).trim();
+      }
+
+      if (mobileImage !== undefined) {
+        updateData.mobileImage = cleanOptionalUrl(mobileImage);
+      }
+
+      if (link !== undefined) {
+        updateData.link = String(link).trim();
+      }
+
+      if (status !== undefined) {
+        updateData.status =
+          status === "INACTIVE" ? "INACTIVE" : "ACTIVE";
+      }
+
+      if (startDate !== undefined) {
+        updateData.startDate = startDate
+          ? new Date(startDate)
+          : null;
+      }
+
+      if (endDate !== undefined) {
+        updateData.endDate = endDate
+          ? new Date(endDate)
+          : null;
+      }
+
+      // PLACEMENT CHANGED
+      if (targetPlacement !== existingBanner.placementKey) {
+        updateData.placementKey = targetPlacement;
+
+        // New placement gets the next available serial
+        updateData.sortOrder =
+          sortOrder !== undefined
+            ? Number(sortOrder)
+            : await getNextSortOrder(tx, targetPlacement);
+      } else if (sortOrder !== undefined) {
+        updateData.sortOrder = Number(sortOrder);
+      }
+
+      return tx.banner.update({
+        where: { id },
+        data: updateData,
+        include: {
+          placement: true,
         },
       });
-
-      if (!placement) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid banner placement",
-        });
-      }
-    }
-
-    // BUILD UPDATE DATA (শুধু যে field আসবে সেগুলোই update হবে)
-    const updateData: any = {};
-
-    if (name !== undefined) {
-      updateData.name = String(name).trim();
-    }
-
-    if (image !== undefined) {
-      updateData.image = String(image).trim();
-    }
-
-    if (mobileImage !== undefined) {
-      // empty / null পাঠালে mobile image মুছে যাবে
-      updateData.mobileImage = cleanOptionalUrl(mobileImage);
-    }
-
-    if (link !== undefined) {
-      updateData.link = String(link).trim();
-    }
-
-    if (placementKey !== undefined) {
-      updateData.placementKey = placementKey;
-    }
-
-    if (status !== undefined) {
-      updateData.status = status === "INACTIVE" ? "INACTIVE" : "ACTIVE";
-    }
-
-    if (startDate !== undefined) {
-      updateData.startDate = startDate ? new Date(startDate) : null;
-    }
-
-    if (endDate !== undefined) {
-      updateData.endDate = endDate ? new Date(endDate) : null;
-    }
-
-    if (sortOrder !== undefined) {
-      updateData.sortOrder = Number(sortOrder);
-    }
-
-    // UPDATE BANNER
-    const banner = await prisma.banner.update({
-      where: { id },
-      data: updateData,
-      include: {
-        placement: true,
-      },
     });
 
     // ACTIVITY LOG
@@ -927,6 +378,20 @@ export const updateBanner = async (req: AuthRequest, res: Response) => {
   } catch (error: any) {
     console.error("UPDATE BANNER ERROR:", error);
 
+    if (error?.message === "Banner not found") {
+      return res.status(404).json({
+        success: false,
+        message: "Banner not found",
+      });
+    }
+
+    if (error?.message === "Invalid banner placement") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid banner placement",
+      });
+    }
+
     return res.status(500).json({
       success: false,
       message: "Failed to update banner",
@@ -939,7 +404,10 @@ export const updateBanner = async (req: AuthRequest, res: Response) => {
 // DELETE BANNER
 // =====================================================
 
-export const deleteBanner = async (req: AuthRequest, res: Response) => {
+export const deleteBanner = async (
+  req: AuthRequest,
+  res: Response,
+) => {
   try {
     const id = String(req.params.id);
 
@@ -958,6 +426,7 @@ export const deleteBanner = async (req: AuthRequest, res: Response) => {
       where: { id },
     });
 
+    // ACTIVITY LOG
     await createActivity({
       userId: req.user?.id,
       action: "DELETE",
@@ -986,7 +455,10 @@ export const deleteBanner = async (req: AuthRequest, res: Response) => {
 // GET PUBLIC TOP BANNERS
 // =====================================================
 
-export const getPublicTopBanner = async (req: Request, res: Response) => {
+export const getPublicTopBanner = async (
+  req: Request,
+  res: Response,
+) => {
   try {
     const now = new Date();
 
@@ -997,7 +469,10 @@ export const getPublicTopBanner = async (req: Request, res: Response) => {
       include: {
         placement: true,
       },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      orderBy: [
+        { sortOrder: "asc" },
+        { createdAt: "desc" },
+      ],
     });
 
     const banners = allTopBanners.filter((banner) =>
@@ -1025,7 +500,10 @@ export const getPublicTopBanner = async (req: Request, res: Response) => {
 // GET PUBLIC HOMEPAGE HERO BANNERS
 // =====================================================
 
-export const getPublicHomepageHero = async (req: Request, res: Response) => {
+export const getPublicHomepageHero = async (
+  req: Request,
+  res: Response,
+) => {
   try {
     const now = new Date();
 
@@ -1034,7 +512,13 @@ export const getPublicHomepageHero = async (req: Request, res: Response) => {
         placementKey: "HOMEPAGE_HERO",
         status: "ACTIVE",
       },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      include: {
+        placement: true,
+      },
+      orderBy: [
+        { sortOrder: "asc" },
+        { createdAt: "desc" },
+      ],
     });
 
     const banners = allHeroBanners.filter((banner) =>
@@ -1095,13 +579,18 @@ export const getPublicBannersByPlacement = async (
         placementKey: placement,
         status: "ACTIVE",
       },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
       include: {
         placement: true,
       },
+      orderBy: [
+        { sortOrder: "asc" },
+        { createdAt: "desc" },
+      ],
     });
 
-    const banners = allMatching.filter((banner) => isLiveBanner(banner, now));
+    const banners = allMatching.filter((banner) =>
+      isLiveBanner(banner, now),
+    );
 
     return res.status(200).json({
       success: true,
