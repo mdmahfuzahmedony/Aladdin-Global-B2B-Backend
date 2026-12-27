@@ -2314,7 +2314,12 @@ export async function getProducts(
   res: Response
 ) {
   try {
-    const { type, search, limit, categoryId } = req.query;
+    const { type, placement, search, limit, categoryId } = req.query;
+
+    const sectionType =
+      (typeof type === "string" && type.trim()) ||
+      (typeof placement === "string" && placement.trim()) ||
+      "";
 
     const where: any = {};
 
@@ -2326,7 +2331,7 @@ export async function getProducts(
     // SECTION / PLACEMENT FILTER
     // =====================================================
 
-    switch (type) {
+    switch (sectionType) {
       case "new-arrivals":
         where.newArrivalAttribute = {
           isNot: null,
@@ -2363,7 +2368,6 @@ export async function getProducts(
         };
         break;
 
-      case undefined:
       case "":
         break;
 

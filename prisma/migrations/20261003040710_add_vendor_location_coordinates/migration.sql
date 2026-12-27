@@ -12,7 +12,7 @@ ADD COLUMN     "longitude" DOUBLE PRECISION;
 CREATE TABLE "general_settings" (
     "id" TEXT NOT NULL,
     "siteName" TEXT NOT NULL DEFAULT 'Aladdin B2B',
-    "supportEmail" TEXT NOT NULL DEFAULT 'support@aladdin.com.bd',
+    "supportEmail" TEXT NOT NULL DEFAULT 'support@aladdinglobalb2b.com',
     "contactNumber" TEXT NOT NULL DEFAULT '+8801700000000',
     "currency" TEXT NOT NULL DEFAULT 'BDT',
     "timezone" TEXT NOT NULL DEFAULT 'Asia/Dhaka',
@@ -78,7 +78,7 @@ CREATE TABLE "security_settings" (
 -- CreateTable
 CREATE TABLE "support_settings" (
     "id" TEXT NOT NULL,
-    "supportEmail" TEXT NOT NULL DEFAULT 'support@aladdin.com.bd',
+    "supportEmail" TEXT NOT NULL DEFAULT 'support@aladdinglobalb2b.com',
     "hotline" TEXT NOT NULL DEFAULT '+8801700000000',
     "whatsappNumber" TEXT DEFAULT '+8801800000000',
     "enableLiveChat" BOOLEAN NOT NULL DEFAULT true,

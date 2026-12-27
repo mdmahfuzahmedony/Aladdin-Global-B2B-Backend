@@ -76,7 +76,7 @@ export const getSettings = async (
 
         supportEmail:
           general?.supportEmail ??
-          "support@aladdin.com.bd",
+          "support@aladdinglobalb2b.com",
 
         contactNumber:
           general?.contactNumber ??
@@ -240,7 +240,7 @@ export const updateSettings = async (
         typeof body.supportEmail === "string" &&
         body.supportEmail.trim()
           ? body.supportEmail.trim()
-          : (existingGeneral?.supportEmail ?? "support@aladdin.com.bd"),
+          : (existingGeneral?.supportEmail ?? "support@aladdinglobalb2b.com"),
 
       contactNumber:
         typeof body.contactNumber === "string" &&

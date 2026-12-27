@@ -2,7 +2,7 @@ model GeneralSetting {
   id            String   @id @default(cuid())
   siteName      String   @default("Aladdin B2B")
   logoUrl       String?
-  supportEmail  String   @default("support@aladdin.com.bd")
+  supportEmail  String   @default("support@aladdinglobalb2b.com")
   contactNumber String   @default("+8801700000000")
   address       String?
   currency      String   @default("BDT")

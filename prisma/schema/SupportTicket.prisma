@@ -1,6 +1,6 @@
 model SupportSetting {
   id                    String   @id @default(cuid())
-  supportEmail          String   @default("support@aladdin.com.bd")
+  supportEmail          String   @default("support@aladdinglobalb2b.com")
   hotline               String   @default("+8801700000000")
   whatsappNumber        String?  @default("+8801800000000")
   enableLiveChat        Boolean  @default(true)

@@ -22,7 +22,7 @@ export const getSupportSettings = async (
       return res.status(200).json({
         success: true,
         data: {
-          supportEmail: "support@aladdin.com.bd",
+          supportEmail: "support@aladdinglobalb2b.com",
           hotline: "+8801700000000",
           whatsappNumber: "+8801800000000",
           ticketPriorityDefault: "Medium",
