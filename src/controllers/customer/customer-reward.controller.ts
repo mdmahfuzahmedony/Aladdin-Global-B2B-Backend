@@ -7,7 +7,75 @@ export const POINT_EARN_RATE_TK = 100; // 100 TK product purchase = 1 point
 export const POINT_VALUE_TK = 1; // 1 point = 1 TK discount
 
 /**
- * Award points for an order (1 point per 100 TK product value)
+ * Calculate available (earned - used) reward points per vendor for a customer.
+ * Cancelled orders are excluded automatically (so cancelled orders refund used points and revoke earned points).
+ */
+export async function getVendorAvailablePointsMap(
+  client: Prisma.TransactionClient | typeof prisma,
+  customerId: string
+): Promise<Map<string, { earnedPoints: number; usedPoints: number; availablePoints: number }>> {
+  const vendorOrders = await client.vendorOrder.findMany({
+    where: {
+      customerId,
+      status: { notIn: ["CANCELLED"] },
+    },
+    select: {
+      vendorId: true,
+      subtotal: true,
+      pointsUsed: true,
+      pointsDiscount: true,
+    },
+  });
+
+  const map = new Map<
+    string,
+    { earnedPoints: number; usedPoints: number; availablePoints: number }
+  >();
+
+  for (const vo of vendorOrders) {
+    const subtotal = Number(vo.subtotal || 0);
+    const pointsDiscount = Number(vo.pointsDiscount || 0);
+    const netSpend = Math.max(0, subtotal - pointsDiscount);
+    const earned = Math.floor(netSpend / POINT_EARN_RATE_TK);
+    const used = Math.max(0, Math.floor(Number(vo.pointsUsed || 0)));
+
+    const current = map.get(vo.vendorId) ?? {
+      earnedPoints: 0,
+      usedPoints: 0,
+      availablePoints: 0,
+    };
+
+    current.earnedPoints += earned;
+    current.usedPoints += used;
+    current.availablePoints = Math.max(0, current.earnedPoints - current.usedPoints);
+    map.set(vo.vendorId, current);
+  }
+
+  return map;
+}
+
+/**
+ * Normalize and cap a customer's requested points-to-redeem payload.
+ */
+export function parseRequestedPointsMap(input: unknown): Map<string, number> {
+  const result = new Map<string, number>();
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return result;
+  }
+
+  for (const [vendorId, rawPoints] of Object.entries(input as Record<string, unknown>)) {
+    const cleanVendorId = String(vendorId || "").trim();
+    const num = Math.floor(Number(rawPoints));
+    if (cleanVendorId && Number.isFinite(num) && num > 0) {
+      result.set(cleanVendorId, num);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Award points for an order (1 point per 100 TK product value paid)
  */
 export async function awardPointsForOrder(
   tx: Prisma.TransactionClient,
@@ -57,7 +125,7 @@ export async function awardPointsForOrder(
 
 /**
  * GET /api/customer/rewards/me
- * Fetch logged-in customer's reward points, store breakdown, and history
+ * Fetch logged-in customer's reward points, store breakdown (earned - redeemed), and history
  */
 export async function getMyRewardPoints(req: AuthRequest, res: Response) {
   try {
@@ -104,55 +172,92 @@ export async function getMyRewardPoints(req: AuthRequest, res: Response) {
         storeName: string;
         logoUrl: string | null;
         totalPurchased: number;
+        earnedPoints: number;
+        usedPoints: number;
         points: number;
         pointsWorthTk: number;
         ordersCount: number;
       }
     >();
 
-    const transactions = [];
+    const transactions: Array<{
+      id: string;
+      vendorId: string;
+      storeName: string;
+      orderNumber: string;
+      amount: number;
+      points: number;
+      type: "EARN" | "REDEEM";
+      createdAt: Date;
+      status: string;
+    }> = [];
 
     for (const vo of vendorOrders) {
       const vId = vo.vendorId;
       const subtotal = Number(vo.subtotal || 0);
-      const earned = Math.floor(subtotal / POINT_EARN_RATE_TK);
+      const pointsDiscount = Number(vo.pointsDiscount || 0);
+      const netSpend = Math.max(0, subtotal - pointsDiscount);
+      const earned = Math.floor(netSpend / POINT_EARN_RATE_TK);
+      const used = Math.max(0, Math.floor(Number(vo.pointsUsed || 0)));
       const storeName = vo.vendor?.storeName || "Vendor Store";
       const logoUrl = vo.vendor?.settings?.logoUrl || null;
+      const orderNumber = vo.customerOrder?.orderNumber || vo.orderNumber;
 
       const existing = storeMap.get(vId) || {
         vendorId: vId,
         storeName,
         logoUrl,
         totalPurchased: 0,
+        earnedPoints: 0,
+        usedPoints: 0,
         points: 0,
         pointsWorthTk: 0,
         ordersCount: 0,
       };
 
       existing.totalPurchased += subtotal;
-      existing.points += earned;
+      existing.earnedPoints += earned;
+      existing.usedPoints += used;
+      existing.points = Math.max(0, existing.earnedPoints - existing.usedPoints);
       existing.pointsWorthTk = existing.points * POINT_VALUE_TK;
       existing.ordersCount += 1;
       storeMap.set(vId, existing);
+
+      if (used > 0) {
+        transactions.push({
+          id: `${vo.id}-redeem`,
+          vendorId: vId,
+          storeName,
+          orderNumber,
+          amount: pointsDiscount,
+          points: -used,
+          type: "REDEEM",
+          createdAt: vo.createdAt,
+          status: vo.status,
+        });
+      }
 
       if (earned > 0) {
         transactions.push({
           id: vo.id,
           vendorId: vId,
           storeName,
-          orderNumber: vo.customerOrder?.orderNumber || vo.orderNumber,
-          amount: subtotal,
+          orderNumber,
+          amount: netSpend,
           points: earned,
+          type: "EARN",
           createdAt: vo.createdAt,
           status: vo.status,
         });
       }
     }
 
-    const stores = Array.from(storeMap.values()).filter((s) => s.points > 0);
+    const stores = Array.from(storeMap.values()).filter(
+      (s) => s.points > 0 || s.usedPoints > 0
+    );
     const totalPoints = stores.reduce((sum, s) => sum + s.points, 0);
 
-    // Sync total points with customerReward
+    // Sync net available points with customerReward
     await prisma.customerReward.upsert({
       where: { customerId },
       create: { customerId, points: totalPoints },

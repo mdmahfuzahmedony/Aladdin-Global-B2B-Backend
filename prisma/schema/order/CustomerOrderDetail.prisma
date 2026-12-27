@@ -19,6 +19,8 @@ model CustomerOrder {
 
   subtotal       Decimal @default(0) @db.Decimal(12, 2)
   deliveryCharge Decimal @default(0) @db.Decimal(12, 2)
+  pointsUsed     Int     @default(0)
+  pointsDiscount Decimal @default(0) @db.Decimal(12, 2)
   totalAmount    Decimal @default(0) @db.Decimal(12, 2)
 
   shippingName     String

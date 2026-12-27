@@ -14,6 +14,12 @@ import {
   calculateDeliveryCharge,
 } from "../../utils/deliveryCharge";
 import { createNotification, notifyAdmins } from "../../services/notification-service";
+import {
+  getVendorAvailablePointsMap,
+  parseRequestedPointsMap,
+  POINT_EARN_RATE_TK,
+  POINT_VALUE_TK,
+} from "./customer-reward.controller";
 
 // ======================================================
 // CREATE CUSTOMER ORDER
@@ -476,7 +482,8 @@ export async function createCodOrder(
       });
     }
 
-    const { shipping, couponCode } = req.body ?? {};
+    const { shipping, couponCode, pointsToRedeem } = req.body ?? {};
+    const requestedPointsMap = parseRequestedPointsMap(pointsToRedeem);
 
     if (
       !shipping ||
@@ -666,6 +673,66 @@ export async function createCodOrder(
     );
 
     const createdOrder = await prisma.$transaction(async (tx) => {
+      // Validate & compute vendor-wise point redemptions atomically inside transaction
+      const availablePointsMap = await getVendorAvailablePointsMap(tx, customerId);
+      const vendorPointsPlan = new Map<
+        string,
+        { pointsUsed: number; pointsDiscount: number; couponDiscount: number }
+      >();
+
+      let totalPointsUsed = 0;
+      let totalPointsDiscount = 0;
+
+      for (const group of groups.values()) {
+        const isCouponVendor = Boolean(
+          couponProductId &&
+          group.items.some((item) => item.productId === couponProductId)
+        );
+        const vendorCouponDiscount = isCouponVendor ? discountAmount : 0;
+        const requestedPoints = requestedPointsMap.get(group.vendorId) ?? 0;
+
+        let vendorPointsUsed = 0;
+        let vendorPointsDiscount = 0;
+
+        if (requestedPoints > 0) {
+          const available =
+            availablePointsMap.get(group.vendorId)?.availablePoints ?? 0;
+
+          if (requestedPoints > available) {
+            const storeName =
+              cart.items.find((ci) => ci.product.vendor.id === group.vendorId)
+                ?.product.vendor.storeName ?? "এই স্টোর";
+            throw new Error(
+              `${storeName}-এ আপনার পর্যাপ্ত পয়েন্ট নেই (উপলব্ধ: ${available} পয়েন্ট)।`
+            );
+          }
+
+          const maxRedeemableTk = Math.max(
+            0,
+            group.subtotal - vendorCouponDiscount
+          );
+          const maxRedeemablePoints = Math.floor(maxRedeemableTk / POINT_VALUE_TK);
+          vendorPointsUsed = Math.min(requestedPoints, maxRedeemablePoints);
+          vendorPointsDiscount = Number(
+            (vendorPointsUsed * POINT_VALUE_TK).toFixed(2)
+          );
+        }
+
+        vendorPointsPlan.set(group.vendorId, {
+          pointsUsed: vendorPointsUsed,
+          pointsDiscount: vendorPointsDiscount,
+          couponDiscount: vendorCouponDiscount,
+        });
+
+        totalPointsUsed += vendorPointsUsed;
+        totalPointsDiscount += vendorPointsDiscount;
+      }
+
+      const finalOrderTotal = Math.max(
+        0,
+        Number((totalAmount - totalPointsDiscount).toFixed(2))
+      );
+
       for (const cartItem of cart.items) {
         const updateResult = await tx.product.updateMany({
           where: {
@@ -692,7 +759,9 @@ export async function createCodOrder(
           deliveryPaymentStatus: DeliveryPaymentStatus.PENDING,
           subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
           deliveryCharge: new Prisma.Decimal(deliveryCharge.toFixed(2)),
-          totalAmount: new Prisma.Decimal(totalAmount.toFixed(2)),
+          pointsUsed: totalPointsUsed,
+          pointsDiscount: new Prisma.Decimal(totalPointsDiscount.toFixed(2)),
+          totalAmount: new Prisma.Decimal(finalOrderTotal.toFixed(2)),
           shippingName: shipping.fullName.trim(),
           shippingPhone: shipping.phone.trim(),
           shippingDivision: shipping.division.trim(),
@@ -721,14 +790,19 @@ export async function createCodOrder(
       });
 
       for (const group of groups.values()) {
-        const isCouponVendor = Boolean(
-          couponProductId &&
-          group.items.some((item) => item.productId === couponProductId)
-        );
-        const vendorDiscount = isCouponVendor ? discountAmount : 0;
+        const plan = vendorPointsPlan.get(group.vendorId)!;
+        const vendorDiscount = plan.couponDiscount;
+        const isCouponVendor = vendorDiscount > 0;
         const vendorTotal = Math.max(
           0,
-          Number((group.subtotal + group.deliveryCharge - vendorDiscount).toFixed(2))
+          Number(
+            (
+              group.subtotal +
+              group.deliveryCharge -
+              vendorDiscount -
+              plan.pointsDiscount
+            ).toFixed(2)
+          )
         );
 
         await tx.vendorOrder.create({
@@ -741,6 +815,8 @@ export async function createCodOrder(
             subtotal: new Prisma.Decimal(group.subtotal.toFixed(2)),
             deliveryFee: new Prisma.Decimal(group.deliveryCharge.toFixed(2)),
             discount: new Prisma.Decimal(vendorDiscount.toFixed(2)),
+            pointsUsed: plan.pointsUsed,
+            pointsDiscount: new Prisma.Decimal(plan.pointsDiscount.toFixed(2)),
             totalAmount: new Prisma.Decimal(vendorTotal.toFixed(2)),
             shippingName: shipping.fullName.trim(),
             shippingPhone: shipping.phone.trim(),
@@ -754,6 +830,9 @@ export async function createCodOrder(
               typeof shipping.note === "string" ? shipping.note.trim() : null,
               isCouponVendor && typeof couponCode === "string" && couponCode.trim()
                 ? `Coupon: ${couponCode.trim()}`
+                : null,
+              plan.pointsUsed > 0
+                ? `Points Redeemed: ${plan.pointsUsed} pts (-৳${plan.pointsDiscount})`
                 : null,
             ]
               .filter(Boolean)
@@ -777,31 +856,45 @@ export async function createCodOrder(
         where: { cartId: cart.id },
       });
 
-      // Award reward points (1 point per 100 TK product value)
-      const earnedPoints = Math.floor(Number(subtotal) / 100);
-      if (earnedPoints > 0) {
-        await tx.customerReward.upsert({
-          where: { customerId },
-          create: {
-            customerId,
-            points: earnedPoints,
-          },
-          update: {
-            points: { increment: earnedPoints },
-          },
-        });
+      // Award reward points on the cash-paid product portion only
+      const netCashSubtotal = Math.max(0, Number(subtotal) - totalPointsDiscount);
+      const earnedPoints = Math.floor(netCashSubtotal / POINT_EARN_RATE_TK);
 
+      if (earnedPoints > 0) {
         await tx.rewardPointTransaction.create({
           data: {
             customerId,
             customerOrderId: order.id,
             points: earnedPoints,
-            amount: new Prisma.Decimal(Number(subtotal).toFixed(2)),
+            amount: new Prisma.Decimal(netCashSubtotal.toFixed(2)),
           },
         });
       }
 
-      return order;
+      // Sync net available points across all non-cancelled vendor orders
+      const refreshedPointsMap = await getVendorAvailablePointsMap(tx, customerId);
+      const totalAvailablePoints = Array.from(refreshedPointsMap.values()).reduce(
+        (sum, entry) => sum + entry.availablePoints,
+        0
+      );
+
+      await tx.customerReward.upsert({
+        where: { customerId },
+        create: {
+          customerId,
+          points: totalAvailablePoints,
+        },
+        update: {
+          points: totalAvailablePoints,
+        },
+      });
+
+      return {
+        ...order,
+        finalTotalAmount: finalOrderTotal,
+        pointsUsed: totalPointsUsed,
+        pointsDiscount: totalPointsDiscount,
+      };
     });
 
     // Send notifications to Admin, Vendors, and Customer
@@ -809,7 +902,7 @@ export async function createCodOrder(
       await notifyAdmins({
         type: "NEW_ORDER",
         title: "নতুন ক্যাশ অন ডেলিভারি অর্ডার",
-        message: `গ্রাহক ${shipping.fullName.trim()} একটি নতুন অর্ডার #${createdOrder.orderNumber} (৳${totalAmount}) সম্পন্ন করেছেন।`,
+        message: `গ্রাহক ${shipping.fullName.trim()} একটি নতুন অর্ডার #${createdOrder.orderNumber} (৳${createdOrder.finalTotalAmount}) সম্পন্ন করেছেন।`,
         entityId: createdOrder.id,
         entityType: "ORDER",
       });
@@ -837,7 +930,7 @@ export async function createCodOrder(
         userId: customerId,
         type: "ORDER_PLACED",
         title: "অর্ডার সফলভাবে সম্পন্ন হয়েছে",
-        message: `আপনার অর্ডার #${createdOrder.orderNumber} (মোট ৳${totalAmount}) ক্যাশ অন ডেলিভারিতে সফলভাবে গ্রহণ করা হয়েছে।`,
+        message: `আপনার অর্ডার #${createdOrder.orderNumber} (মোট ৳${createdOrder.finalTotalAmount}) ক্যাশ অন ডেলিভারিতে সফলভাবে গ্রহণ করা হয়েছে।`,
         entityId: createdOrder.id,
         entityType: "CUSTOMER_ORDER",
       });
@@ -851,7 +944,9 @@ export async function createCodOrder(
       data: {
         orderId: createdOrder.id,
         orderNumber: createdOrder.orderNumber,
-        totalAmount,
+        pointsUsed: createdOrder.pointsUsed,
+        pointsDiscount: createdOrder.pointsDiscount,
+        totalAmount: createdOrder.finalTotalAmount,
       },
     });
   } catch (error: unknown) {
