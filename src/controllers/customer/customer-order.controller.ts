@@ -873,9 +873,8 @@ export async function trackCustomerOrder(
   res: Response
 ) {
   try {
-    const trackingCode = String(
-      req.params.trackingCode ?? ""
-    ).trim();
+    const rawCode = String(req.params.trackingCode ?? "").trim();
+    const trackingCode = rawCode.replace(/^#+/, "").trim();
 
     if (!trackingCode) {
       return res.status(400).json({
@@ -887,8 +886,36 @@ export async function trackCustomerOrder(
     const order = await prisma.customerOrder.findFirst({
       where: {
         OR: [
-          { id: trackingCode },
-          { orderNumber: trackingCode },
+          { id: { equals: trackingCode, mode: "insensitive" } },
+          { orderNumber: { equals: trackingCode, mode: "insensitive" } },
+          {
+            vendorOrders: {
+              some: {
+                OR: [
+                  { id: { equals: trackingCode, mode: "insensitive" } },
+                  { orderNumber: { equals: trackingCode, mode: "insensitive" } },
+                  {
+                    courierShipment: {
+                      OR: [
+                        {
+                          trackingCode: {
+                            equals: trackingCode,
+                            mode: "insensitive",
+                          },
+                        },
+                        {
+                          consignmentId: {
+                            equals: trackingCode,
+                            mode: "insensitive",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
         ],
       },
       select: {
@@ -898,7 +925,21 @@ export async function trackCustomerOrder(
         createdAt: true,
         deliveryDate: true,
         deliveryTimeSlot: true,
+        shippingArea: true,
+        shippingUpazila: true,
+        shippingDistrict: true,
+        shippingDivision: true,
         totalAmount: true,
+        vendorOrders: {
+          select: {
+            courierShipment: {
+              select: {
+                trackingCode: true,
+                consignmentId: true,
+              },
+            },
+          },
+        },
         items: {
           select: {
             id: true,
@@ -915,34 +956,142 @@ export async function trackCustomerOrder(
       },
     });
 
-    if (!order) {
+    if (order) {
+      const publicLocation = [
+        order.shippingArea,
+        order.shippingUpazila,
+        order.shippingDistrict,
+        order.shippingDivision,
+      ]
+        .filter((part): part is string => Boolean(part && part.trim()))
+        .join(", ");
+
+      const courierTrackingNumber =
+        order.vendorOrders
+          .map(
+            (vo) =>
+              vo.courierShipment?.trackingCode ||
+              vo.courierShipment?.consignmentId ||
+              null
+          )
+          .find(Boolean) ?? null;
+
+      return res.status(200).json({
+        success: true,
+        message: "Order successfully found.",
+        data: {
+          id: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+          createdAt: order.createdAt,
+          deliveryDate: order.deliveryDate,
+          estimatedDelivery: order.deliveryDate,
+          deliveryTimeSlot: order.deliveryTimeSlot,
+          shippingAddress: publicLocation || null,
+          trackingNumber: courierTrackingNumber,
+          totalAmount: Number(order.totalAmount),
+          items: order.items.map((item) => ({
+            id: item.id,
+            name: item.productTitle,
+            quantity: item.quantity,
+            price: Number(item.totalPrice),
+            image: item.product?.images?.[0] ?? null,
+          })),
+        },
+      });
+    }
+
+    // Fallback for standalone VendorOrder (without linked CustomerOrder)
+    const vendorOrder = await prisma.vendorOrder.findFirst({
+      where: {
+        OR: [
+          { id: { equals: trackingCode, mode: "insensitive" } },
+          { orderNumber: { equals: trackingCode, mode: "insensitive" } },
+          {
+            courierShipment: {
+              OR: [
+                {
+                  trackingCode: { equals: trackingCode, mode: "insensitive" },
+                },
+                {
+                  consignmentId: { equals: trackingCode, mode: "insensitive" },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        createdAt: true,
+        deliveryDate: true,
+        deliveryTimeSlot: true,
+        shippingUpazila: true,
+        shippingDistrict: true,
+        shippingDivision: true,
+        totalAmount: true,
+        courierShipment: {
+          select: {
+            trackingCode: true,
+            consignmentId: true,
+          },
+        },
+        items: {
+          select: {
+            id: true,
+            productName: true,
+            productImage: true,
+            quantity: true,
+            totalPrice: true,
+          },
+        },
+      },
+    });
+
+    if (!vendorOrder) {
       return res.status(404).json({
         success: false,
         message: "এই Order ID অথবা Order Number দিয়ে কোনো অর্ডার পাওয়া যায়নি।",
       });
     }
 
+    const vendorLocation = [
+      vendorOrder.shippingUpazila,
+      vendorOrder.shippingDistrict,
+      vendorOrder.shippingDivision,
+    ]
+      .filter((part): part is string => Boolean(part && part.trim()))
+      .join(", ");
+
     return res.status(200).json({
       success: true,
       message: "Order successfully found.",
       data: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        status: order.status,
-        createdAt: order.createdAt,
-        estimatedDelivery: order.deliveryDate,
-        deliveryTimeSlot: order.deliveryTimeSlot,
-        totalAmount: Number(order.totalAmount),
-        items: order.items.map((item) => ({
+        id: vendorOrder.id,
+        orderNumber: vendorOrder.orderNumber,
+        status: vendorOrder.status,
+        createdAt: vendorOrder.createdAt,
+        deliveryDate: vendorOrder.deliveryDate,
+        estimatedDelivery: vendorOrder.deliveryDate,
+        deliveryTimeSlot: vendorOrder.deliveryTimeSlot,
+        shippingAddress: vendorLocation || null,
+        trackingNumber:
+          vendorOrder.courierShipment?.trackingCode ||
+          vendorOrder.courierShipment?.consignmentId ||
+          null,
+        totalAmount: Number(vendorOrder.totalAmount),
+        items: vendorOrder.items.map((item) => ({
           id: item.id,
-          name: item.productTitle,
+          name: item.productName,
           quantity: item.quantity,
           price: Number(item.totalPrice),
-          image: item.product?.images?.[0] ?? null,
+          image: item.productImage ?? null,
         })),
       },
     });
-   } catch (error) {
+  } catch (error) {
     console.error("PUBLIC ORDER TRACKING ERROR:", error);
 
     return res.status(500).json({
@@ -950,4 +1099,4 @@ export async function trackCustomerOrder(
       message: "Order tracking করতে সমস্যা হয়েছে।",
     });
   }
-}   // <-- এই ব্র্যাকেটটা যোগ করুন
+}
