@@ -9,12 +9,14 @@ import {
   getMyCustomerLocation,
   updateMyCustomerLocation,
   dismissLocationReminder,
-  getMyCustomerCoupons
+  getMyCustomerCoupons,
 } from "../controllers/customer.controller";
 
 const router = Router();
 
+// ============================================================
 // CUSTOMER LOCATION
+// ============================================================
 
 // Get logged-in customer's saved location
 router.get(

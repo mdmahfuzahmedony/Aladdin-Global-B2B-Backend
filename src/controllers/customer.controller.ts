@@ -1,3 +1,4 @@
+
 import { Response } from "express";
 import { prisma } from "../config/prisma";
 import { AuthRequest } from "../middleware/auth-middleware";
@@ -85,14 +86,21 @@ export async function updateMyCustomerLocation(
     } = req.body;
 
     // Basic validation
-    if (!division || !district || !upazila) {
+    if (
+      typeof division !== "string" ||
+      !division.trim() ||
+      typeof district !== "string" ||
+      !district.trim() ||
+      typeof upazila !== "string" ||
+      !upazila.trim()
+    ) {
       return res.status(400).json({
         success: false,
         error: "Division, district and upazila are required",
       });
     }
 
-    // Validate coordinates if provided
+    // Validate coordinates
     let parsedLatitude: number | null = null;
     let parsedLongitude: number | null = null;
 
@@ -104,7 +112,7 @@ export async function updateMyCustomerLocation(
       parsedLatitude = Number(latitude);
 
       if (
-        Number.isNaN(parsedLatitude) ||
+        !Number.isFinite(parsedLatitude) ||
         parsedLatitude < -90 ||
         parsedLatitude > 90
       ) {
@@ -123,7 +131,7 @@ export async function updateMyCustomerLocation(
       parsedLongitude = Number(longitude);
 
       if (
-        Number.isNaN(parsedLongitude) ||
+        !Number.isFinite(parsedLongitude) ||
         parsedLongitude < -180 ||
         parsedLongitude > 180
       ) {
@@ -134,8 +142,6 @@ export async function updateMyCustomerLocation(
       }
     }
 
-    // Create customer if not exists,
-    // otherwise update existing customer
     const customer = await prisma.customer.upsert({
       where: {
         userId: req.user.id,
@@ -145,8 +151,14 @@ export async function updateMyCustomerLocation(
         division: division.trim(),
         district: district.trim(),
         upazila: upazila.trim(),
-        area: area?.trim() || null,
-        address: address?.trim() || null,
+        area:
+          typeof area === "string" && area.trim()
+            ? area.trim()
+            : null,
+        address:
+          typeof address === "string" && address.trim()
+            ? address.trim()
+            : null,
         latitude: parsedLatitude,
         longitude: parsedLongitude,
       },
@@ -158,8 +170,14 @@ export async function updateMyCustomerLocation(
         division: division.trim(),
         district: district.trim(),
         upazila: upazila.trim(),
-        area: area?.trim() || null,
-        address: address?.trim() || null,
+        area:
+          typeof area === "string" && area.trim()
+            ? area.trim()
+            : null,
+        address:
+          typeof address === "string" && address.trim()
+            ? address.trim()
+            : null,
         latitude: parsedLatitude,
         longitude: parsedLongitude,
       },
@@ -202,6 +220,62 @@ export async function updateMyCustomerLocation(
 // DISMISS LOCATION REMINDER
 // ============================================================
 
+export async function dismissLocationReminder(
+  req: AuthRequest,
+  res: Response
+) {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({
+        success: false,
+        error: "Unauthorized",
+      });
+    }
+
+    const customer = await prisma.customer.upsert({
+      where: {
+        userId: req.user.id,
+      },
+
+      update: {
+        locationReminderDismissed: true,
+      },
+
+      create: {
+        userId: req.user.id,
+        fullName: req.user.fullName || null,
+        phone: req.user.phone || null,
+        locationReminderDismissed: true,
+      },
+
+      select: {
+        id: true,
+        userId: true,
+        division: true,
+        district: true,
+        upazila: true,
+        area: true,
+        address: true,
+        locationReminderDismissed: true,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Location reminder dismissed",
+      customer,
+    });
+  } catch (error: any) {
+    console.error("Dismiss Location Reminder Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      error:
+        error?.message ||
+        "Failed to dismiss location reminder",
+    });
+  }
+}
 
 // ============================================================
 // GET LOGGED-IN CUSTOMER COUPONS
@@ -222,7 +296,7 @@ export async function getMyCustomerCoupons(
     const customerId = req.user.id;
     const now = new Date();
 
-    // Get all coupons and only the logged-in customer's usage records
+    // Fetch coupons and logged-in customer's usage records
     const coupons = await prisma.coupon.findMany({
       orderBy: {
         createdAt: "desc",
@@ -242,6 +316,17 @@ export async function getMyCustomerCoupons(
 
     const formattedCoupons = coupons.map((coupon) => {
       const customerUsedCount = coupon.usages.length;
+
+      const isExpired = coupon.expiryDate < now;
+      const isUpcoming = coupon.startDate > now;
+
+      const isAvailable =
+        coupon.isActive &&
+        !isExpired &&
+        !isUpcoming &&
+        (coupon.usageLimit === null ||
+          coupon.totalUsed < coupon.usageLimit) &&
+        customerUsedCount < coupon.perCustomerLimit;
 
       return {
         id: coupon.id,
@@ -273,18 +358,9 @@ export async function getMyCustomerCoupons(
         customerUsedCount,
 
         isActive: coupon.isActive,
-
-        // Additional information for frontend
-        isExpired: coupon.expiryDate < now,
-        isUpcoming: coupon.startDate > now,
-
-        isAvailable:
-          coupon.isActive &&
-          coupon.startDate <= now &&
-          coupon.expiryDate >= now &&
-          (coupon.usageLimit === null ||
-            coupon.totalUsed < coupon.usageLimit) &&
-          customerUsedCount < coupon.perCustomerLimit,
+        isExpired,
+        isUpcoming,
+        isAvailable,
       };
     });
 
