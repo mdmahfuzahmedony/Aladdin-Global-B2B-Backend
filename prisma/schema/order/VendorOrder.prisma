@@ -3,7 +3,7 @@ model VendorOrder {
   orderNumber String @unique @default(cuid())
 
   vendorId   String
-  customerId String    
+  customerId String
 
   customerOrderId String?
   customerOrder   CustomerOrder? @relation(fields: [customerOrderId], references: [id], onDelete: Restrict)

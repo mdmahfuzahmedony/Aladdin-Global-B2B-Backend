@@ -8,6 +8,7 @@ model User {
   phone     String?    @unique
   status    UserStatus @default(ACTIVE)
   password  String?
+
   passwordResetTokens PasswordResetToken[]
 
   activityLogs         ActivityLog[]
@@ -28,8 +29,9 @@ model User {
   rewardPointTransactions RewardPointTransaction[]
 
   pendingCheckouts PendingCheckout[]
+  customerOrders   CustomerOrder[]
 
-  customerOrders CustomerOrder[]
+  couponUsages CustomerCouponUsage[]
 }
 
 model PasswordResetToken {

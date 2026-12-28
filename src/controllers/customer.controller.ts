@@ -202,7 +202,12 @@ export async function updateMyCustomerLocation(
 // DISMISS LOCATION REMINDER
 // ============================================================
 
-export async function dismissLocationReminder(
+
+// ============================================================
+// GET LOGGED-IN CUSTOMER COUPONS
+// ============================================================
+
+export async function getMyCustomerCoupons(
   req: AuthRequest,
   res: Response
 ) {
@@ -214,50 +219,87 @@ export async function dismissLocationReminder(
       });
     }
 
-    const customer = await prisma.customer.upsert({
-      where: {
-        userId: req.user.id,
+    const customerId = req.user.id;
+    const now = new Date();
+
+    // Get all coupons and only the logged-in customer's usage records
+    const coupons = await prisma.coupon.findMany({
+      orderBy: {
+        createdAt: "desc",
       },
 
-      update: {
-        locationReminderDismissed: true,
+      include: {
+        usages: {
+          where: {
+            customerId,
+          },
+          select: {
+            id: true,
+          },
+        },
       },
+    });
 
-      create: {
-        userId: req.user.id,
-        fullName: req.user.fullName || null,
-        phone: req.user.phone || null,
-        locationReminderDismissed: true,
-      },
+    const formattedCoupons = coupons.map((coupon) => {
+      const customerUsedCount = coupon.usages.length;
 
-      select: {
-        id: true,
-        userId: true,
-        division: true,
-        district: true,
-        upazila: true,
-        area: true,
-        address: true,
-        locationReminderDismissed: true,
-      },
+      return {
+        id: coupon.id,
+        code: coupon.code,
+
+        titleBn: coupon.titleBn,
+        titleEn: coupon.titleEn,
+
+        descriptionBn: coupon.descriptionBn,
+        descriptionEn: coupon.descriptionEn,
+
+        discountType: coupon.discountType,
+        discountValue: Number(coupon.discountValue),
+
+        minimumOrder: Number(coupon.minimumOrder),
+
+        maximumDiscount:
+          coupon.maximumDiscount !== null
+            ? Number(coupon.maximumDiscount)
+            : null,
+
+        startDate: coupon.startDate,
+        expiryDate: coupon.expiryDate,
+
+        usageLimit: coupon.usageLimit,
+        perCustomerLimit: coupon.perCustomerLimit,
+
+        totalUsed: coupon.totalUsed,
+        customerUsedCount,
+
+        isActive: coupon.isActive,
+
+        // Additional information for frontend
+        isExpired: coupon.expiryDate < now,
+        isUpcoming: coupon.startDate > now,
+
+        isAvailable:
+          coupon.isActive &&
+          coupon.startDate <= now &&
+          coupon.expiryDate >= now &&
+          (coupon.usageLimit === null ||
+            coupon.totalUsed < coupon.usageLimit) &&
+          customerUsedCount < coupon.perCustomerLimit,
+      };
     });
 
     return res.status(200).json({
       success: true,
-      message: "Location reminder dismissed",
-      customer,
+      message: "Customer coupons fetched successfully",
+      data: formattedCoupons,
     });
   } catch (error: any) {
-    console.error(
-      "Dismiss Location Reminder Error:",
-      error
-    );
+    console.error("Get Customer Coupons Error:", error);
 
     return res.status(500).json({
       success: false,
       error:
-        error?.message ||
-        "Failed to dismiss location reminder",
+        error?.message || "Failed to fetch customer coupons",
     });
   }
 }

@@ -42,6 +42,7 @@ model CustomerOrder {
   items                  CustomerOrderItem[]
   vendorOrders           VendorOrder[]
   payments               Payment[]
+  customerCouponUsage    CustomerCouponUsage?
 
   @@index([customerId])
   @@index([status])

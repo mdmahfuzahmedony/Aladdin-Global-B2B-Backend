@@ -14,8 +14,8 @@ model BannerPlacementConfig {
 model Banner {
   id           String                @id @default(cuid())
   name         String
-  image        String                // Desktop / Laptop image
-  mobileImage  String?               // Mobile image (optional)
+  image        String // Desktop / Laptop image
+  mobileImage  String? // Mobile image (optional)
   link         String                @default("")
   placementKey String
   status       BannerStatus          @default(ACTIVE)
@@ -29,6 +29,7 @@ model Banner {
   @@index([placementKey])
   @@index([status])
 }
+
 enum BannerPlacement {
   TOP_BANNER
   HOMEPAGE_HERO

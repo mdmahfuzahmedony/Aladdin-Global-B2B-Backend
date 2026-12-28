@@ -38,9 +38,9 @@ model Vendor {
 }
 
 model VendorStoreChangeRequest {
-  id                      String              @id @default(uuid())
-  vendorId                String
-  status                  ChangeRequestStatus @default(PENDING)
+  id       String              @id @default(uuid())
+  vendorId String
+  status   ChangeRequestStatus @default(PENDING)
 
   // Requested new values
   storeName               String?
@@ -52,24 +52,24 @@ model VendorStoreChangeRequest {
   taxIdentificationNumber String?
 
   // Current values at time of request
-  oldStoreName            String?
-  oldOwnerName            String?
-  oldPhone                String?
-  oldBusinessCategory     String?
-  oldTradeLicenseNumber   String?
-  oldNidNumber            String?
-  oldTaxIdNumber          String?
+  oldStoreName          String?
+  oldOwnerName          String?
+  oldPhone              String?
+  oldBusinessCategory   String?
+  oldTradeLicenseNumber String?
+  oldNidNumber          String?
+  oldTaxIdNumber        String?
 
-  reason                  String?
-  adminNote               String?
+  reason    String?
+  adminNote String?
 
-  reviewedBy              String?
-  reviewedAt              DateTime?
+  reviewedBy String?
+  reviewedAt DateTime?
 
-  createdAt               DateTime            @default(now())
-  updatedAt               DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  vendor                  Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
   @@index([vendorId])
   @@index([status])

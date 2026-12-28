@@ -34,7 +34,7 @@ model Product {
   trustedAttribute   TrustedAttribute?
   wishlistItems      WishlistItem[]
 
-  vendorOrderItems VendorOrderItem[] @relation("VendorOrderProduct")
+  vendorOrderItems   VendorOrderItem[]   @relation("VendorOrderProduct")
   customerOrderItems CustomerOrderItem[]
 
   coupon ProductCoupon?

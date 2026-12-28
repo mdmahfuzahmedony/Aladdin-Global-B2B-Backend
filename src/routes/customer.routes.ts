@@ -9,6 +9,7 @@ import {
   getMyCustomerLocation,
   updateMyCustomerLocation,
   dismissLocationReminder,
+  getMyCustomerCoupons
 } from "../controllers/customer.controller";
 
 const router = Router();
@@ -37,6 +38,18 @@ router.patch(
   requireAuth,
   requireRole("CUSTOMER"),
   dismissLocationReminder
+);
+
+// ============================================================
+// CUSTOMER COUPONS
+// ============================================================
+
+// Get all coupons with logged-in customer's usage count
+router.get(
+  "/coupons/my",
+  requireAuth,
+  requireRole("CUSTOMER"),
+  getMyCustomerCoupons
 );
 
 export default router;
