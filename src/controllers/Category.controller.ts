@@ -1459,8 +1459,7 @@ async function createCategoryRecursive(
       parentId,
       sortOrder,
 
-      // নতুন নিয়মে category image ব্যবহার হবে না
-      image: null,
+      image: String(node.image || "").trim() || null,
 
       // শুধু Main Category-তে Icon থাকবে
       icon: finalIcon,
@@ -1548,7 +1547,7 @@ export async function bulkCreateCategories(
             slug: generateCategorySlug(cleanName, parentSlug),
             parentId,
             sortOrder: (last?.sortOrder ?? 0) + 1,
-            image: null,
+            image: String(node.image || "").trim() || null,
             icon: isMainCategory
               ? manualIcon || getDefaultCategoryIcon(cleanName)
               : null,
@@ -1715,7 +1714,7 @@ export async function createCategory(
   res: Response
 ) {
   try {
-    const { name, parentId, icon } = req.body;
+    const { name, parentId, icon, image } = req.body;
 
     const cleanName = String(name || "").trim();
 
@@ -1768,7 +1767,7 @@ export async function createCategory(
         slug: generateCategorySlug(cleanName, cleanParentSlug),
         parentId: cleanParentId,
         sortOrder,
-        image: null,
+        image: String(image || "").trim() || null,
         icon: finalIcon,
       },
     });
@@ -1815,10 +1814,15 @@ export async function updateCategory(
       "icon"
     );
 
-    if (!id || (!hasName && !hasIcon)) {
+    const hasImage = Object.prototype.hasOwnProperty.call(
+      req.body ?? {},
+      "image"
+    );
+
+    if (!id || (!hasName && !hasIcon && !hasImage)) {
       return res.status(400).json({
         success: false,
-        error: "Category id, name or icon is required.",
+        error: "Category id, name, icon or image is required.",
       });
     }
 
@@ -1893,6 +1897,24 @@ export async function updateCategory(
       finalIcon = null;
     }
 
+    let finalImage: string | null | undefined;
+    if (hasImage) {
+      if (
+        req.body.image !== null &&
+        typeof req.body.image !== "string"
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid category image.",
+        });
+      }
+
+      finalImage =
+        typeof req.body.image === "string"
+          ? req.body.image.trim() || null
+          : null;
+    }
+
     const category = await prisma.category.update({
       where: { id },
       data: {
@@ -1909,6 +1931,10 @@ export async function updateCategory(
 
         ...(finalIcon !== undefined
           ? { icon: finalIcon }
+          : {}),
+
+        ...(finalImage !== undefined
+          ? { image: finalImage }
           : {}),
       },
     });
@@ -1946,17 +1972,69 @@ export async function updateCategory(
 
 // =====================================================
 // UPDATE CATEGORY IMAGE
-// Legacy endpoint: image is no longer used.
 // =====================================================
 
 export async function updateCategoryImage(
   req: AuthRequest,
   res: Response
 ) {
-  return res.status(410).json({
-    success: false,
-    error: "Category image is disabled. Use category icons instead.",
-  });
+  try {
+    const id = String(req.params.id || "").trim();
+    const rawImage = req.body?.image;
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        error: "Category id is required.",
+      });
+    }
+
+    if (rawImage !== null && rawImage !== "" && typeof rawImage !== "string") {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid category image URL.",
+      });
+    }
+
+    const image =
+      typeof rawImage === "string" ? rawImage.trim() || null : null;
+
+    const category = await prisma.category.update({
+      where: { id },
+      data: { image },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        parentId: true,
+        image: true,
+        icon: true,
+        sortOrder: true,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: image
+        ? "Category image updated successfully."
+        : "Category image removed successfully.",
+      data: category,
+    });
+  } catch (err: any) {
+    console.error("Update category image error:", err);
+
+    if (err?.code === "P2025") {
+      return res.status(404).json({
+        success: false,
+        error: "Category পাওয়া যায়নি।",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Category image update করা যায়নি।",
+    });
+  }
 }
 
 // =====================================================
@@ -2012,8 +2090,8 @@ export async function getMainCategoriesWithProductCount(
         name: category.name,
         slug: category.slug,
 
-        // শুধু Main Category-তে icon
-        image: null,
+        // Category slider-এর জন্য image এবং All Categories মেনুর জন্য icon
+        image: category.image || null,
         icon: isMainCategory
           ? category.icon || getDefaultCategoryIcon(category.name)
           : null,
