@@ -1,10 +1,10 @@
 model Customer {
-  id                        String   @id @default(uuid())
-  userId                    String   @unique
+  id                        String            @id @default(uuid())
+  userId                    String            @unique
   fullName                  String?
   phone                     String?
-  createdAt                 DateTime @default(now())
-  updatedAt                 DateTime @updatedAt
+  createdAt                 DateTime          @default(now())
+  updatedAt                 DateTime          @updatedAt
   address                   String?
   area                      String?
   district                  String?
@@ -12,8 +12,28 @@ model Customer {
   latitude                  Float?
   longitude                 Float?
   upazila                   String?
-  locationReminderDismissed Boolean  @default(false)
-  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationReminderDismissed Boolean           @default(false)
+  user                      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses                 CustomerAddress[]
+}
+
+model CustomerAddress {
+  id         String   @id @default(uuid())
+  customerId String
+  label      String   @default("HOME")
+  fullName   String
+  phone      String
+  division   String
+  district   String
+  upazila    String
+  area       String?
+  address    String
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
 }
 
 model UserNotificationSettings {
