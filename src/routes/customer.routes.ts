@@ -38,6 +38,7 @@ router.patch("/location/reminder/dismiss", customerOnly, dismissLocationReminder
 router.get("/addresses", customerOnly, addresses.listAddresses);
 router.post("/addresses", customerOnly, addresses.createAddress);
 router.put("/addresses/:addressId", customerOnly, addresses.updateAddress);
+router.patch("/addresses/:addressId", customerOnly, addresses.updateAddress);
 router.patch("/addresses/:addressId/default", customerOnly, addresses.setDefaultAddress);
 router.delete("/addresses/:addressId", customerOnly, addresses.deleteAddress);
 

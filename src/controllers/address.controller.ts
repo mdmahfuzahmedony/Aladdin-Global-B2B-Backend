@@ -25,20 +25,28 @@ async function getCustomerId(req: AuthedRequest) {
   return customer.id;
 }
 
+function normalizeLabel(value: unknown) {
+  const normalized = typeof value === "string" ? value.trim().toUpperCase() : "";
+  if (normalized === "OFFICE") return "OFFICE";
+  if (normalized === "OTHER") return "OTHER";
+  return "HOME";
+}
+
 function readAddress(body: Record<string, unknown> = {}) {
   const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : "");
 
   if (REQUIRED.some((key) => !text(key))) {
     throw new HttpError(400, "নাম, ফোন, বিভাগ, জেলা, উপজেলা ও ঠিকানা সবগুলো দিন।");
   }
-  if (!/^(\+?88)?01[3-9]\d{8}$/.test(text("phone").replace(/[\s-]/g, ""))) {
+  const phone = text("phone").replace(/[\s-]/g, "");
+  if (!/^(\+?88)?01[3-9]\d{8}$/.test(phone)) {
     throw new HttpError(400, "সঠিক মোবাইল নম্বর দিন।");
   }
 
   return {
-    label: text("label") === "OFFICE" ? "OFFICE" : "HOME",
+    label: normalizeLabel(body.label),
     fullName: text("fullName"),
-    phone: text("phone"),
+    phone,
     division: text("division"),
     district: text("district"),
     upazila: text("upazila"),
@@ -91,8 +99,29 @@ export const createAddress = handle(async (req, customerId) => {
 });
 
 export const updateAddress = handle(async (req, customerId) => {
-  const { id } = await findOwned(String(req.params.addressId), customerId);
-  return prisma.customerAddress.update({ where: { id }, data: readAddress(req.body) });
+  const found = await findOwned(String(req.params.addressId), customerId);
+  const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+  const hasAddressField = [...REQUIRED, "label", "area"].some((key) => key in body);
+
+  if (!hasAddressField && body.isDefault === true) {
+    return prisma.$transaction(async (tx) => {
+      await tx.customerAddress.updateMany({ where: { customerId }, data: { isDefault: false } });
+      return tx.customerAddress.update({ where: { id: found.id }, data: { isDefault: true } });
+    });
+  }
+
+  const data = readAddress(body);
+  const makeDefault = body.isDefault === true;
+
+  return prisma.$transaction(async (tx) => {
+    if (makeDefault) {
+      await tx.customerAddress.updateMany({ where: { customerId }, data: { isDefault: false } });
+    }
+    return tx.customerAddress.update({
+      where: { id: found.id },
+      data: makeDefault ? { ...data, isDefault: true } : data,
+    });
+  });
 });
 
 export const setDefaultAddress = handle(async (req, customerId) => {
